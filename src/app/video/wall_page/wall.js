@@ -3950,10 +3950,14 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
       /* 状态没问到：保持现状（连接还好好的就别动），6 秒后下一轮再问 */
       if (!st.ok) return;
       /* 2026-12-05 用户：「数字人未启用的时候不用定时扫描 offer 接口」。
-         solo 预览（数字人管理右栏）在数字人没启用、且还没被「检测 / 启用」主动连过时，
+         solo 预览（数字人管理右栏）在数字人没启用、且还没被「检测 / 启用 / 刷新预览」主动连过时，
          不再自动建会话：否则每 6 秒一轮 syncDigital 都会打一次 /offer。
+         2026-12-23 起预览位改走镜像，DH_MIRROR 在 solo 下恒为 true，原来用 !DH_MIRROR 当闸门
+         就永远不成立：没启用也会自动拉 /mirror.mjpg、POST /mirror/watch，等不到画面再兜底直连，
+         日志里冒出一串「数字人画面不可用」。镜像模式改看「有没有主动连过」（MIRROR_PROVIDER），
+         只有检测 / 启用 / 刷新预览（dh-test / dh-preview-on）才会建镜像并登记。
          ONLY_DH（直播间画布取景框）保持老行为：服务在线就让看，方便摆位。 */
-      if (SOLO && !st.enabled && !pc && !DH_MIRROR) {
+      if (SOLO && !st.enabled && !pc && !MIRROR_PROVIDER) {
         if (rtcEngine) leaveVidu();
         dhProvider = '';
         return;
@@ -4090,7 +4094,10 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
   /* 先问后端走哪条画面通道，再开始心跳/连接：确认是 MJPEG 就完全不碰 WebRTC。 */
   detectStreamMode(function () {
     DH_MODE_READY = true;
-    if (DH_MJPEG) startMjpeg();
+    /* solo 预览（数字人管理右栏）的 MJPEG 也不在开页时自动连：没启用时等用户点
+       检测 / 启用 / 刷新预览（dh-test / dh-preview-on → connectDh）再拉 stream.mjpg；
+       启用状态由下一拍 syncDigital 按 st.enabled 放行。 */
+    if (DH_MJPEG && !SOLO) startMjpeg();
     syncDigital();
   });
   /* 上播窗口（hub）把 WebRTC 画面缩宽上报给预览/取景框；镜像页只登记观看。 */

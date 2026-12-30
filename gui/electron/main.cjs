@@ -201,9 +201,11 @@ let trayHintShown = false;
 /* ───────────────────────── 外壳偏好（托盘 / 最小化） ─────────────────────────
  * 窗口行为属于外壳设置，存在 userData/prefs.json；业务配置仍归后端 livestream.db。
  * 默认值：点最小化 / 关闭都收进托盘（不占任务栏，播报继续跑），启动时正常显示。
+ * 托盘菜单只留一个开关「最小化到托盘」（closeToTray）：勾上时点关闭（X）只隐藏
+ * 主界面、托盘图标继续常驻（播报不受影响）；取消勾选后关闭直接退出、最小化回任务栏。
+ * 旧版分开存的 minimizeToTray / closeToTray 在 loadPrefs 里合并成这一个。
  */
 const DEFAULT_PREFS = {
-  minimizeToTray: true,
   closeToTray: true,
   startMinimized: false,
   wallOnTop: false,   // 绿幕窗口是否置顶（wallBounds 是它上次的位置尺寸）
@@ -222,7 +224,16 @@ function prefsFile() {
 function loadPrefs() {
   try {
     const raw = JSON.parse(fs.readFileSync(prefsFile(), 'utf8'));
-    if (raw && typeof raw === 'object') prefs = { ...DEFAULT_PREFS, ...raw };
+    if (raw && typeof raw === 'object') {
+      const legacy = { ...raw };
+      /* 旧版「最小化到托盘 / 关闭窗口时最小化到托盘」两个开关合并成一个：
+         以 closeToTray 为准，老配置只有 minimizeToTray 时沿用它的值 */
+      if (typeof legacy.closeToTray !== 'boolean' && typeof legacy.minimizeToTray === 'boolean') {
+        legacy.closeToTray = legacy.minimizeToTray;
+      }
+      delete legacy.minimizeToTray;
+      prefs = { ...DEFAULT_PREFS, ...legacy };
+    }
   } catch { /* 没文件或内容坏了：用默认值 */ }
   return prefs;
 }
@@ -472,7 +483,7 @@ function createWindow(opts) {
     showMainWindow();
   });
 
-  // 关闭按钮：默认收进托盘常驻（真正退出走托盘菜单 / window-quit）
+  // 关闭按钮：「最小化到托盘」勾上时只隐藏主界面、托盘常驻（真正退出走托盘菜单 / window-quit）
   mainWindow.on('close', (e) => {
     if (quitting) return;
     if (!prefs.closeToTray) { quitting = true; app.quit(); return; }
@@ -480,9 +491,9 @@ function createWindow(opts) {
     hideToTray();
   });
 
-  // 系统级最小化（Win+D、标题栏右键、任务栏）也按偏好收进托盘
+  // 系统级最小化（Win+D、标题栏右键、任务栏）也按「最小化到托盘」收进托盘
   mainWindow.on('minimize', () => {
-    if (prefs.minimizeToTray) hideToTray(false);
+    if (prefs.closeToTray) hideToTray(false);
   });
   mainWindow.on('closed', () => { mainWindow = null; });
 
@@ -1048,8 +1059,7 @@ function trayMenuTemplate() {
     { label: '显示界面', click: showMainWindow },
     { label: '隐藏到托盘', enabled: visible, click: () => hideToTray(false) },
     { type: 'separator' },
-    { label: '最小化到托盘', type: 'checkbox', checked: prefs.minimizeToTray, click: (item) => setPrefs({ minimizeToTray: item.checked }) },
-    { label: '关闭窗口时最小化到托盘', type: 'checkbox', checked: prefs.closeToTray, click: (item) => setPrefs({ closeToTray: item.checked }) },
+    { label: '最小化到托盘', type: 'checkbox', checked: prefs.closeToTray, click: (item) => setPrefs({ closeToTray: item.checked }) },
     { label: '启动时直接收到托盘', type: 'checkbox', checked: prefs.startMinimized, click: (item) => setPrefs({ startMinimized: item.checked }) },
     { type: 'separator' },
     { label: '数据目录', click: () => { void shell.openPath(dataDir()); } },
@@ -1120,7 +1130,7 @@ async function resolveCapturePick(pick) {
 function registerIpc() {
   ipcMain.handle('window-minimize', () => {
     if (!mainWindow) return;
-    if (prefs.minimizeToTray) hideToTray(false);
+    if (prefs.closeToTray) hideToTray(false);
     else mainWindow.minimize();
   });
   ipcMain.handle('window-maximize', () => {

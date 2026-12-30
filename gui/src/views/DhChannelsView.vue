@@ -1271,6 +1271,9 @@ async function say() {
       && streamOf(activeKey.value) === 'webrtc');
     if (webrtcLocal) {
       await ensureMirrorHub(activeKey.value);
+      /* 2026-12：预览位在数字人未启用时不再自动拉镜像（否则每次进页面都冒出「数字人画面不可用」）。
+         试一句需要预览登记 /mirror/watch 把服务商推给直播窗口，这里显式发一次预览请求。 */
+      startPreviewLive();
       await waitMirrorFrame(activeKey.value, 6000);
     }
     /* 试的是右栏这家（activeKey），不是「当前启用」的那家：以前不带 provider，

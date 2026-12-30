@@ -21,7 +21,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   openPath: (target) => ipcRenderer.invoke('open-path', target),
 
-  // 外壳偏好（最小化到托盘 / 关闭到托盘 / 启动最小化）
+  // 外壳偏好（最小化到托盘：关窗/最小化隐藏到托盘 / 启动最小化）
   getPrefs: () => ipcRenderer.invoke('prefs-get'),
   setPrefs: (patch) => ipcRenderer.invoke('prefs-set', patch),
 
