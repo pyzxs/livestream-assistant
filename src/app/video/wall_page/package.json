@@ -1,0 +1,6 @@
+{
+  "name": "livestream-wall-page",
+  "private": true,
+  "type": "module",
+  "description": "绿幕窗口的静态页面（wall.js / stage-model.js 都是 ES module）。这个 package.json 只给 Node 测试标明 .js 按 ESM 解析；浏览器侧由 /wall-static 直接按 .js 提供。"
+}

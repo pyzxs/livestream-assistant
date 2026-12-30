@@ -1,0 +1,1934 @@
+
+
+
+.mt-actions .icon-btn { width: 28px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--text-dim); }
+
+
+.mt-actions .icon-btn:hover:not(:disabled) { background: var(--chip-bg); color: var(--text); }
+
+
+.mt-actions .icon-btn.danger:hover:not(:disabled) { background: rgba(255, 70, 114, .16); color: var(--err); }
+
+
+.mt-actions .icon-btn svg { width: 15px; height: 15px; }
+
+
+.mt-actions .divider { width: 1px; height: 14px; background: var(--border); margin: 0 4px; flex: none; }
+
+
+.mt-titlebar .badge { height: 20px; padding: 0 8px; font-size: 10.5px; gap: 4px; }
+
+
+.mt-txt-btn .ico { display: inline-flex; }
+
+
+.mt-txt-btn .ico svg { width: 14px; height: 14px; }
+
+
+/* 「常规模式 + 三个小图标」那行已按 2026-12 用户要求从左栏去掉，对应样式随之删除。 */
+
+.dy-sec-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 2px 2px 0; font-size: 12px; color: var(--text-dim);
+}
+
+
+.dy-sec-sub { font-size: 11px; color: var(--muted); }
+
+
+.dy-sec-link .ico { display: inline-flex; }
+
+
+.dy-sec-link .ico svg { width: 12px; height: 12px; }
+
+
+.dy-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  height: 62px; padding: 6px 4px; border: 1px solid transparent; border-radius: 10px;
+  background: var(--surface); color: var(--text-dim); font-size: 11.5px; cursor: pointer; overflow: hidden;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+
+.dy-tile:hover { background: var(--surface-2); color: var(--text); }
+
+
+/* 选中态 = 红框（直播伴侣的场景磁贴就是这么标的） */
+.dy-tile.active { border-color: var(--accent); color: var(--text); background: var(--surface-2); }
+
+
+.dy-tile .ico { display: inline-flex; }
+
+
+.dy-tile .ico svg { width: 18px; height: 18px; }
+
+
+.dy-tile .lbl { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+
+.dy-tile.add { background: transparent; border: 1px dashed var(--border); color: var(--muted); }
+
+
+.dy-tile.add:hover { border-color: var(--border-strong); color: var(--text); }
+
+
+.dy-tile .plus { font-size: 16px; line-height: 1; }
+
+
+.dy-row-btn {
+  flex: 1 1 auto; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text-dim); font-size: 11.5px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+
+.dy-row-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+
+
+.dy-row-btn.ghost { flex: 0 0 auto; background: transparent; color: var(--muted); }
+
+
+.dy-row-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+
+.dy-tool .ico { display: inline-flex; }
+
+
+.dy-tool .ico svg { width: 17px; height: 17px; }
+
+
+.dy-tool .lbl { white-space: nowrap; }
+
+
+
+/* ═══════════════════════════ 画布页（= 我的直播间） ═══════════════════════════
+ * 用户 2026-12：「只有一个场景 + 画布 + 添加素材 + 素材库」，随后「画布就是直播间」。
+ * 所以这一页 = 工具条（画面比率 / 画面显示 / 背景，真写 video_sync.*）
+ *            + 画布（素材编排）+ 画布下方属性栏 + 右列（原「直播间」页剩下的设置）。
+ * 所有类名 mt-canvas- / mt-layer- / mt-add- / mt-lib- 都只在这几个组件里用，
+ * 业务页的 .btn / .card / .badge 一个都不改。 */
+
+/* 左栏：多场景磁贴 + 「＋ 添加素材 / 清空」动作行 + 当前场景的素材列表（2026-12 用户：「增加多个场景」
+ * 「场景下面是素材列表」）。
+ * 2026-12 用户「左上角的场景 tab 宽度变小」：2 列 → 3 列，每块从约 110px 收到约 74px；
+ * 宽度一窄，原来钉在左上角的小圆点计数就会压到名字上，所以名字 + 计数改成一行横排。 */
+/* 2026-12 用户：「每个场景像素材一样，一个一行」——磁贴不再 2 列并排，改成和下面「素材」列表
+ * 一模一样的单列行（一行一个场景，名字左对齐、计数贴右、hover 出复制 / 删除）。
+ * 列宽用 minmax(0, 1fr) 吃掉整栏宽度，名字不用再和隔壁抢 100px 被截成「场…」；
+ * 场景最多 12 个，超过就在这一块里自己滚，别把下面的素材列表挤没。 */
+.dy-scene-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 122px; overflow: auto; padding-right: 2px; }
+
+
+/* 场景行只放名字（2026-12 用户：场景不用加图标），和素材行同一套外观：
+   左对齐、34 → 30px 高（名字小一号，行高比素材行紧一点，12 个场景也排得下）。 */
+.dy-scene {
+  height: 30px; padding: 0 8px; gap: 6px; border-radius: 8px; font-size: 11.5px;
+  flex-direction: row; align-items: center; justify-content: flex-start; text-align: left;
+}
+
+
+/* 名字只占自己那份（名字长了就在自己这里省略），剩余宽度留给后面的数量 + 右侧图标；
+   order 1 让名字永远排在这一行的第一个 */
+.dy-scene .lbl { flex: 0 1 auto; min-width: 0; order: 1; }
+
+
+/* 「＋ 新建场景」按钮已搬到场景列表底部（.dy-scene-add-row），原来标题行那颗小按钮的样式一并删除 */
+
+
+/* 选中的场景磁贴：左侧一条 2px 强调色竖条 + 淡底，比整块描边更安静 */
+.dy-scene.active {
+  border-color: var(--accent-line);
+  background: rgba(254, 44, 85, .10);
+  /* 和素材行的选中条一样粗（3px），两块列表上下对齐着看是一套 */
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
+}
+
+
+/* 键盘走到场景行时也要看得出「现在停在这一条」（和 .dy-mat:focus-visible 同一套） */
+.dy-scene:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+
+
+
+.dy-mat .txt { gap: 0; }
+
+
+/* 场景行里的排列顺序：名字 → 「（N）」素材数量 → ⧉ 复制 → × 删除（图标贴最右，hover 才显形）。
+   2026-12 用户：「每个场景的素材数量要这样表示，如：场景一（20）——在场景名后面有一个显示素材数量」
+   ＋ 上一条「操作图标要在素材数量前面」：所以数量紧跟名字，图标挂在数量右边、靠右对齐。
+   用 order 排是因为模板里数量/图标的 DOM 顺序和这一行的视觉顺序不一样。 */
+.dy-scene-copy { order: 3; }
+.dy-scene-del { order: 4; }
+
+
+/* 素材数量：不再是灰色小药丸，就是跟在场景名后面的「（N）」文本（order 2 = 紧接名字）；
+   margin-right:auto 把后面的复制 / 删除推到这一行的最右边（没有它的图标就会紧贴在数量后面） */
+.dy-scene-cnt {
+  order: 2; flex: none; margin-right: auto; padding-left: 1px;
+  color: var(--muted); font-size: 11px; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.dy-scene-del {
+  flex: none; width: 16px; height: 16px; padding: 0;
+  /* 和左边的 ⧉ 之间再让开 4px（行内 gap 6px → 实距 10px），两个圆钮不会糊成一块 */
+  margin-left: 4px;
+  display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: var(--chip-bg); color: var(--muted); cursor: pointer; opacity: 0;
+  transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+
+.dy-scene-del svg { width: 9px; height: 9px; }
+
+
+.dy-scene:hover .dy-scene-del { opacity: 1; }
+
+
+.dy-scene-del:hover { background: var(--err); color: #fff; }
+
+
+
+/* 当前场景的素材列表：一行一个图层（类型图标 + 名字 + 摘要），点它切回画布并选中；
+   行右侧的 ⋯ 打开素材操作菜单（设置 / 位置重置 / 重命名 / 复制 / 粘贴 / 删除素材） */
+.dy-mat-list {
+  display: flex; flex-direction: column; gap: 4px; min-height: 0;
+  max-height: 176px; overflow: hidden auto; padding-right: 2px;
+}
+
+
+/* 行本身是 div（里面还嵌着 ⋯ 按钮，button 套 button 会被浏览器拆开），键盘也要能选中 */
+.dy-mat:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+
+
+.dy-mat .more {
+  flex: none; margin-left: auto; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px;
+  background: transparent; color: var(--muted); font-size: 13px; line-height: 1; cursor: pointer; opacity: .55;
+}
+
+
+.dy-mat:hover .more, .dy-mat:focus-within .more { opacity: 1; }
+
+
+.dy-mat .more:hover { background: var(--chip-bg); color: var(--text); }
+
+
+.dy-mat {
+  flex: none; display: flex; align-items: center; gap: 7px; min-width: 0; height: 34px;
+  padding: 0 8px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text-dim); text-align: left; cursor: pointer;
+}
+
+
+.dy-mat:hover { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+
+
+/* 画布上选中的那条（2026-12 用户：「被选中的画布，左侧列表中这个选中的样式要更明显」）：
+   红边 + 淡红底 + 左侧 3px 红竖条 + 名字加粗转亮，扫一眼就知道选的是哪一条 */
+.dy-mat.sel {
+  background: rgba(254, 44, 85, .14); border-color: var(--accent); color: var(--text);
+  box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px rgba(254, 44, 85, .22);
+}
+
+
+.dy-mat.sel:hover { background: rgba(254, 44, 85, .2); border-color: var(--accent); }
+
+
+.dy-mat.sel .ico, .dy-mat.sel .ico svg { color: var(--accent); }
+
+
+.dy-mat.sel .n { color: #fff; font-weight: 700; }
+
+
+.dy-mat.sel .s { color: rgba(255, 255, 255, .72); }
+
+
+.dy-mat.sel .more { opacity: 1; color: var(--text); }
+
+
+.dy-mat .ico { display: inline-flex; flex: none; color: var(--muted); }
+
+
+.dy-mat .ico svg { width: 14px; height: 14px; }
+
+
+.dy-mat .txt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
+
+
+.dy-mat .n {
+  max-width: 100%; font-size: 11.5px; font-weight: 500; line-height: 1.3; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+
+.dy-mat:hover .n { color: var(--text); }
+
+
+.dy-mat .s {
+  max-width: 100%; font-size: 10px; color: var(--muted); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+
+.dy-mat-empty {
+  padding: 8px 9px; border: 1px dashed var(--border); border-radius: 9px;
+  color: var(--muted); font-size: 11px; line-height: 1.6;
+}
+
+
+.dy-row-btn.icon { flex: 0 0 30px; width: 30px; padding: 0; justify-content: center; font-size: 14px; }
+
+
+.mt-canvas-bar .k { padding-left: 4px; font-size: 11px; letter-spacing: .02em; }
+
+
+.mt-canvas-save .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+
+
+.mt-canvas-save .dot.ok { background: var(--ok); box-shadow: 0 0 0 2px rgba(78, 203, 115, .16); }
+
+
+.mt-canvas-save .dot.warn { background: var(--warn); box-shadow: 0 0 0 2px rgba(250, 206, 21, .16); }
+
+
+
+/* 画布本体 */
+.mt-stage-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1 1 0; min-height: 0; }
+
+
+/* 显示比例（2026-12 用户：「增加一个显示比率的下拉框… 放到后增加左右和上下的滚动条」）：
+   自适应时画布刚好装下、不滚动；选 100% / 125% / 200% 时画布按真实像素放大，
+   超出就在这一层出横向 + 纵向滚动条（画布自己是 margin:auto，放得下仍居中）。 */
+.mt-stage-scroll {
+  display: flex; flex: 1 1 0; min-width: 0; min-height: 0;
+  overflow: auto; overscroll-behavior: contain;
+  /* 自适应模式下画布的宽高直接用「容器查询单位」算（见下一条规则）：JS 万一没量到，
+     画布依然是正确比例，不会退化成 100% 宽 + 被 max-height 压扁那种失真形态。
+     百分比放大（100% / 125% / 200%）仍在行内写死像素，行内样式优先。 */
+  container-type: size;
+}
+
+
+.mt-stage-scroll > .mt-canvas-board { flex: none; }
+
+/* 直播中（2026-12 用户：「所有直播间所有操作都不能操作」）：画布上不再出现移动 / 缩放光标 */
+.mt-canvas-board.locked,
+.mt-canvas-board.locked .mt-layer { cursor: default; }
+
+
+.mt-canvas-board {
+  /* margin:auto：尺寸算完之后富余的那一边自动居中（宽或高总有一边有富余）；
+     超出可视区时 auto 外边距归零，左上角不会被切掉，滚条能滚到头。 */
+  position: relative; margin: auto; overflow: hidden;
+  /* 100cqw / 100cqh 就是上面那个滚动容器的可用宽高；--ar 是画面比率（宽 / 高，行内写入，
+     默认 16:9）。取两者的较小值 = 同比例最大矩形，纯 CSS 算，不依赖 ResizeObserver。 */
+  width: min(100cqw, calc(100cqh * var(--ar, 1.7778)));
+  border: 1px solid var(--border); border-radius: 14px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(254, 44, 85, .07), transparent 62%),
+    radial-gradient(100% 80% at 50% 100%, rgba(84, 136, 255, .06), transparent 60%),
+    var(--bg-soft, #181818);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  touch-action: none; user-select: none;
+  /* --u = 画布宽度 / 1000，文字字号按它缩放（MtCanvasStage 的 ResizeObserver 写入） */
+  --u: 0.6px;
+}
+
+
+/* 尺寸不再按 62vh / 62vh 这类视口常量写死（窗口一矮就撑出滚动条，用户 2026-12：「场景画布
+   直接自适应，不要加滚动条」）：.r-9-16 / .r-1-1 等比例类只剩语义，真正的宽高是
+   MtCanvasStage 的 measure() 按父盒实测后写进行内 style 的像素值。 */
+.mt-canvas-empty {
+  position: absolute; inset: 0; margin: auto; width: 240px; height: 132px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, .16)); border-radius: 12px;
+  background: transparent; color: var(--text-dim); cursor: pointer;
+}
+
+
+.mt-canvas-empty:hover { border-color: var(--accent-line); background: rgba(254, 44, 85, .06); color: var(--text); }
+
+
+.mt-canvas-empty .plus { font-size: 34px; line-height: 1; font-weight: 300; color: var(--muted); }
+
+
+.mt-canvas-empty:hover .plus { color: var(--accent); }
+
+
+.mt-canvas-empty .t { font-size: 12px; }
+
+
+
+/* 图层 */
+.mt-layer { position: absolute; overflow: hidden; border-radius: 4px; cursor: grab; }
+
+
+.mt-layer:active { cursor: grabbing; }
+
+
+.mt-layer img, .mt-layer video { width: 100%; height: 100%; display: block; pointer-events: none; }
+
+
+/* 羽化蒙版（2026-12 用户：「上图圆形蒙版」）：形状仍由 clip-path 裁，柔边靠 -webkit-mask-image。
+   值写在图层里那层画面的行内 --mt-mask 上（Vue 的 :style 对 -webkit- 前缀属性不保险、jsdom 里也不认，
+   走 CSS 变量最稳），没设就是 none = 完全不挂。 */
+.mt-layer > * { -webkit-mask-image: var(--mt-mask, none); mask-image: var(--mt-mask, none); }
+
+
+.mt-layer.sel { outline: 1.5px solid var(--accent); outline-offset: 0; box-shadow: 0 0 0 3px rgba(254, 44, 85, .14); }
+
+
+.mt-layer.live { background: #000; }
+
+
+.mt-layer-text {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  text-align: center; line-height: 1.28; font-weight: 700; word-break: break-word; padding: 2%;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .55);
+}
+
+
+.mt-layer-audio {
+  width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: rgba(84, 136, 255, .14); border: 1px dashed rgba(84, 136, 255, .5); border-radius: 6px; color: var(--info);
+}
+
+
+.mt-layer-audio .ico svg { width: 20px; height: 20px; }
+
+
+.mt-layer-audio .nm { font-size: 10.5px; max-width: 96%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+.mt-layer-tag {
+  position: absolute; left: 0; top: 0; max-width: 100%; padding: 1px 6px; border-radius: 0 0 5px 0;
+  background: var(--accent); color: #fff; font-size: 10px; line-height: 15px; pointer-events: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+
+.mt-layer-del {
+  position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, .62); color: #fff; font-size: 13px; line-height: 18px; cursor: pointer;
+}
+
+
+.mt-layer-del:hover { background: var(--err); }
+
+
+/* 选中图层的素材操作 ⋯（在 × 左边）：和 × 同一套视觉，点开的是同一张素材菜单 */
+.mt-layer-more {
+  position: absolute; right: 25px; top: 3px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, .62); color: #fff; font-size: 12px; line-height: 16px; cursor: pointer;
+}
+
+
+.mt-layer-more:hover { background: var(--accent); }
+
+
+.mt-layer-handle {
+  position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 3px 0 0 0;
+  background: var(--accent); border: 1.5px solid #fff; cursor: nwse-resize;
+}
+
+
+.mt-stage-foot {
+  display: flex; align-items: center; gap: 7px; padding: 0 2px;
+  font-size: 11px; color: var(--muted); min-width: 0;
+}
+
+
+.mt-stage-foot .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+
+.mt-stage-foot .sep { width: 1px; height: 10px; background: var(--hairline, rgba(255, 255, 255, .07)); flex: none; }
+
+
+.mt-stage-foot .grow { flex: 1; }
+
+
+.mt-stage-foot .tip { flex: none; color: var(--muted); opacity: .85; }
+
+
+
+/* ── 素材属性：画布下方不再有任何常驻文字（2026-12 用户：「设置不在图2下显示，是弹出处理的」，
+ * 随后又要求「上面圈起来的文字提示去掉」），属性只出现在「素材 ⋯ → 设置」弹窗（.mt-lydlg）里。
+ * 原来给常驻提示 / 属性栏用的 .mt-canvas-note / .mt-canvas-inspector / .insp-head / .insp-help 已一并删除。 ── */
+.insp-note, .insp-src, .insp-foot { grid-column: 1 / -1; }
+
+
+.mt-canvas-page .mini {
+  flex: none; height: 22px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: transparent; color: var(--text-dim); font-size: 11px; cursor: pointer;
+}
+
+
+.mt-canvas-page .mini:hover { background: var(--chip-bg); color: var(--text); border-color: var(--border-strong, rgba(255, 255, 255, .16)); }
+
+
+.mt-canvas-page .mini.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+
+
+.mt-canvas-page .mini.primary:hover { background: var(--accent-hover); color: #fff; }
+
+
+.mt-canvas-page .mini.danger { color: var(--err); border-color: rgba(255, 70, 114, .32); }
+
+
+.mt-canvas-page .mini.danger:hover { background: rgba(255, 70, 114, .16); color: #fff; }
+
+
+.insp-row { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 11.5px; }
+
+
+.insp-row.col { flex-direction: column; align-items: stretch; gap: 4px; }
+
+
+.insp-row .k { flex: 0 0 52px; color: var(--muted); }
+
+
+.insp-row.col .k { flex: none; }
+
+
+.insp-row .v { color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+
+.insp-row input[type="text"], .insp-row select, .insp-row textarea {
+  flex: 1 1 auto; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--border);
+  border-radius: 7px; background: var(--field); color: var(--text); font-size: 11.5px;
+}
+
+
+.insp-row textarea { height: auto; min-height: 56px; padding: 6px 8px; line-height: 1.5; resize: vertical; }
+
+
+.insp-row input:focus, .insp-row select:focus, .insp-row textarea:focus { outline: none; border-color: var(--accent-line); }
+
+
+.insp-row input[type="range"] { flex: 1 1 auto; min-width: 0; height: 18px; accent-color: var(--accent); }
+
+
+.insp-row input[type="color"] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: transparent; cursor: pointer; }
+
+
+.insp-row .chk { display: inline-flex; align-items: center; gap: 4px; color: var(--text-dim); }
+
+
+.insp-row .chk input { accent-color: var(--accent); }
+
+
+.insp-btns { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+
+
+.insp-note {
+  padding: 7px 8px; border-radius: 8px; background: var(--wash, rgba(255, 255, 255, .06));
+  font-size: 11px; line-height: 1.55; color: var(--muted);
+}
+
+
+.insp-foot {
+  padding-top: 7px; border-top: 1px solid var(--hairline, rgba(255, 255, 255, .07));
+  font-size: 10.5px; line-height: 1.55; color: var(--muted);
+}
+
+
+
+/* ── 弹窗骨架（添加素材 / 素材库共用） ── */
+.mt-mask {
+  position: fixed; inset: 0; z-index: 180; display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgba(0, 0, 0, .58); backdrop-filter: blur(2px);
+}
+
+
+.mt-dlg {
+  display: flex; flex-direction: column; min-height: 0; max-height: calc(100vh - 80px);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, .16)); border-radius: 12px;
+  background: var(--surface); box-shadow: 0 24px 64px -18px rgba(0, 0, 0, .7); overflow: hidden;
+}
+
+
+.mt-dlg-head {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--hairline, rgba(255, 255, 255, .07));
+}
+
+
+.mt-dlg-head .t { font-size: 13.5px; font-weight: 600; color: var(--text); }
+
+
+.mt-dlg-head .sub { font-size: 11px; color: var(--muted); }
+
+
+.mt-dlg-head .grow { flex: 1; }
+
+
+.mt-dlg-x {
+  flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px;
+  background: transparent; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer;
+  display: grid; place-items: center;
+}
+
+
+.mt-dlg-x:hover { background: var(--chip-bg); color: var(--text); }
+
+
+.mt-dlg-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px; }
+
+
+/* 字段式弹窗（全局确认框 / 授权门禁）：正文里的字段之间留 10px，和原来的 .modal-body 一致 */
+.mt-dlg-body.cfm-body { display: flex; flex-direction: column; gap: 10px; }
+
+
+.mt-dlg-foot {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+  border-top: 1px solid var(--hairline, rgba(255, 255, 255, .07));
+}
+
+
+.mt-dlg-foot .grow { flex: 1; }
+
+
+.mt-log-dlg .mt-dlg-body { display: flex; flex-direction: column; min-height: 0; }
+
+
+.mt-log-dlg .logbox { flex: 1 1 auto; min-height: 0; max-height: none; }
+
+
+.mt-audio-dlg .mt-dlg-body { padding: 10px 12px 12px; }
+
+
+.mt-audio-dlg .console-side.in-dlg {
+  display: flex; flex-direction: column; gap: 8px; overflow: visible; min-height: 0;
+}
+
+
+.mt-audio-dlg .console-side .panel { padding: 9px 12px 10px; }
+
+
+.mt-audio-dlg .panel-title { margin-bottom: 7px; }
+
+
+.mt-audio-dlg .mic-meter { margin-top: 8px; padding: 6px 9px 7px; }
+
+
+.mt-audio-dlg .mic-meter-head { margin-bottom: 4px; }
+
+
+.mt-audio-dlg .mic-meter-foot { margin-top: 4px; font-size: 10.5px; }
+
+
+
+.mt-lydlg { width: min(560px, 100%); }
+
+
+.mt-lydlg .mt-dlg-body { display: flex; flex-direction: column; gap: 8px; }
+
+
+/* 层级那四个小按钮：原来 .mini 只写在 .mt-canvas-page 作用域里，弹窗挂在 App 根下拿不到 */
+.mt-lydlg .mini {
+  flex: none; height: 22px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: transparent; color: var(--text-dim); font-size: 11px; cursor: pointer;
+}
+
+
+.mt-lydlg .mini:hover { background: var(--chip-bg); color: var(--text); border-color: var(--border-strong, rgba(255, 255, 255, .16)); }
+
+
+/* 每种素材的设置都不一样，用分节标题把「播放设置 / 画面 / 摄像头」分开，一眼看出这一层能改什么 */
+.mt-lydlg .ly-sec {
+  display: flex; align-items: center; gap: 6px; margin: 4px 0 -3px;
+  font-size: 11.5px; font-weight: 600; color: var(--text-dim);
+}
+
+
+.mt-lydlg .ly-sec::before {
+  content: ''; flex: none; width: 2px; height: 11px; border-radius: 1px; background: var(--accent);
+}
+
+
+.mt-lydlg .insp-row .grow { flex: 1 1 auto; }
+
+
+
+/* ── 素材操作菜单（左栏素材行 / 画布图层的 ⋯）：对标直播伴侣那张下拉，点空白处或 Esc 收起 ── */
+.mt-lmenu-catch { position: fixed; inset: 0; z-index: 195; }
+
+
+.mt-lmenu {
+  position: fixed; z-index: 196; min-width: 168px; padding: 5px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, .16)); border-radius: 10px;
+  background: var(--surface); box-shadow: 0 18px 44px -12px rgba(0, 0, 0, .72);
+}
+
+
+.mt-lmenu .hd {
+  padding: 4px 8px 6px; max-width: 220px; font-size: 10.5px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+
+.mt-lmenu .sep { height: 1px; margin: 5px 6px; background: var(--hairline, rgba(255, 255, 255, .07)); }
+
+
+.mt-lmenu .item {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding: 0 8px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--text-dim);
+  font-size: 12px; text-align: left; cursor: pointer;
+}
+
+
+.mt-lmenu .item:hover:not(:disabled) { background: var(--chip-bg); color: var(--text); }
+
+
+.mt-lmenu .item:disabled { opacity: .45; cursor: not-allowed; }
+
+
+.mt-lmenu .item.danger { color: var(--err); }
+
+
+.mt-lmenu .item.danger:hover { background: rgba(255, 70, 114, .16); color: #fff; }
+
+
+.mt-lmenu .item .tip { color: var(--muted); font-size: 10.5px; }
+
+
+/* 圆形 / 椭圆蒙版的三根滑杆（2026-12 用户：「上图圆形蒙版」）：菜单就地加宽，一项一行 */
+.mt-lmenu.wide { min-width: 236px; }
+
+
+.mt-lmenu .adj {
+  margin-top: 4px; padding: 5px 6px 3px;
+  border-top: 1px solid var(--hairline, rgba(255, 255, 255, .07));
+}
+
+
+.mt-lmenu .adj .row { display: grid; grid-template-columns: 32px 1fr 40px; align-items: center; gap: 6px; height: 26px; }
+
+
+.mt-lmenu .adj .k { font-size: 11px; color: var(--muted); }
+
+
+.mt-lmenu .adj input[type="range"] { width: 100%; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+
+
+.mt-lmenu .adj .v { font-size: 10.5px; color: var(--text-dim); text-align: right; font-variant-numeric: tabular-nums; }
+
+
+.mt-lmenu .adj .note { margin: 3px 2px 2px; font-size: 10px; line-height: 1.5; color: var(--muted); }
+
+
+
+/* ── 添加素材弹窗 ── */
+.mt-add-dlg { width: min(640px, 100%); }
+
+
+.mt-add-sec { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+
+
+.mt-add-sec .sec-t { font-size: 12px; font-weight: 600; color: var(--text-dim); }
+
+
+.mt-add-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+
+
+.mt-add-item {
+  display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2, #2a2a2a);
+  color: var(--text-dim); font-size: 12px; text-align: left; cursor: pointer;
+}
+
+
+.mt-add-item:hover:not(:disabled) { background: var(--surface-3, #333); border-color: var(--border-strong, rgba(255, 255, 255, .16)); color: var(--text); }
+
+
+.mt-add-item:disabled { opacity: .6; cursor: not-allowed; }
+
+
+.mt-add-item .ico { flex: none; display: inline-flex; color: var(--text-dim); }
+
+
+.mt-add-item .ico svg { width: 17px; height: 17px; }
+
+
+.mt-add-item .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+.mt-add-link { display: flex; align-items: center; gap: 6px; }
+
+
+.mt-add-link input {
+  flex: 1 1 auto; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--field); color: var(--text); font-size: 12px;
+}
+
+
+.mt-add-link input:focus { outline: none; border-color: var(--accent-line); }
+
+
+.mt-add-note {
+  margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--wash, rgba(255, 255, 255, .06));
+  font-size: 11px; line-height: 1.6; color: var(--muted);
+}
+
+
+.mt-add-note code { font-family: var(--mono); font-size: 10.5px; color: var(--text-dim); }
+
+/* 本场商品：多件商品时先选一件（2026-12 用户：「选择商品，多个商品要选择列表」） */
+.mt-add-prod {
+  margin-top: 8px; padding: 9px 10px; display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--wash, rgba(255, 255, 255, .045));
+}
+.mt-add-prod-head { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-dim); }
+.mt-add-prod-list { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow: auto; }
+.mt-add-prod-item {
+  display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2, #2a2a2a);
+  color: var(--text); font-size: 12px; text-align: left; cursor: pointer;
+}
+.mt-add-prod-item:hover { border-color: var(--border-strong, rgba(255, 255, 255, .16)); background: var(--surface-3, #333); }
+.mt-add-prod-item .n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-add-prod-item .m { flex: none; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
+.mt-add-prod-item.off .m { color: var(--warn, #d68a17); }
+
+
+
+/* ── 素材库弹窗 ── */
+/* position: relative 是给「视频预览播放器」用的：它 position:absolute inset:0 盖住整张弹窗 */
+.mt-lib { position: relative; width: min(880px, 100%); height: min(620px, calc(100vh - 80px)); }
+
+
+.mt-lib-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 138px minmax(0, 1fr); }
+
+
+.mt-lib-nav {
+  display: flex; flex-direction: column; gap: 3px; padding: 10px 8px;
+  border-right: 1px solid var(--hairline, rgba(255, 255, 255, .07)); background: var(--bg-soft, #181818);
+  overflow: auto;
+}
+
+
+.mt-lib-nav .grp { padding: 2px 6px 4px; font-size: 10.5px; color: var(--muted); }
+
+
+.mt-lib-nav .item {
+  display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--text-dim); font-size: 12px; text-align: left; cursor: pointer;
+}
+
+
+.mt-lib-nav .item:hover { background: var(--chip-bg); color: var(--text); }
+
+
+.mt-lib-nav .item.active { background: var(--nav-active-bg, rgba(255, 255, 255, .1)); color: var(--text); font-weight: 600; }
+
+
+.mt-lib-nav .item .n { margin-left: auto; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+
+.mt-lib-nav .mt-lib-tip { margin-top: auto; padding: 6px; font-size: 10px; line-height: 1.5; color: var(--muted); }
+
+
+.mt-lib-nav .mt-lib-tip code { font-family: var(--mono); font-size: 9.5px; }
+
+
+.mt-lib-main { min-width: 0; overflow: auto; padding: 10px; }
+
+
+.mt-lib-main .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 100%; text-align: center; }
+
+
+.mt-lib-main .empty .t { font-size: 12px; color: var(--text-dim); }
+
+
+.mt-lib-main .empty .s { font-size: 11px; color: var(--muted); }
+
+
+.mt-lib-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+
+
+.mt-lib-card {
+  display: flex; flex-direction: column; gap: 5px; padding: 6px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--surface-2, #2a2a2a); cursor: pointer;
+}
+
+
+.mt-lib-card:hover { border-color: var(--accent-line); background: var(--surface-3, #333); }
+
+
+.mt-lib-card .thumb {
+  position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 7px; overflow: hidden;
+  display: grid; place-items: center; background: var(--field);
+}
+
+
+/* 棋盘格底：透明 PNG 和直播伴侣的素材库一致 */
+.mt-lib-card .thumb.checker {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, .07) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, .07) 75%),
+    linear-gradient(45deg, rgba(255, 255, 255, .07) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, .07) 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 7px 7px;
+}
+
+
+.mt-lib-card .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+
+.mt-lib-card .ph { font-size: 22px; color: var(--muted); }
+
+
+.mt-lib-card .ph.video { color: var(--info); }
+
+
+.mt-lib-card .ph.audio { color: var(--ok); }
+
+
+.mt-lib-card .meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+
+
+.mt-lib-card .meta .nm { font-size: 11.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+.mt-lib-card .meta .sz { font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+.mt-lib-card .ops { display: flex; gap: 4px; }
+
+
+.mt-lib-card .ops .mini { flex: 1 1 auto; }
+
+
+/* 素材库「视频」卡片（2026-12 用户：「视频素材，要能看到画面，点击播放，能播放」）：
+   缩略图就是视频自己的第一帧（<video> 只读 metadata、停在首帧），中间压一颗 ▶；
+   点它在这个弹窗里打开播放器。黑底 + contain，竖屏 / 横屏素材都不会被裁。 */
+.mt-lib-card .thumb.vid { background: #000; }
+
+
+/* 绝对定位铺满 1:1 的方格再 contain：写成普通流内的 width/height: 100% 时，竖屏视频
+   （720×1280）会按自己的比例把 .thumb 顶成 159×283，图片 / 视频两个页签的卡片高度就不一样了。 */
+.mt-lib-card .thumb video {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  object-fit: contain; background: #000;
+}
+
+
+.mt-lib-card .thumb .play {
+  position: absolute; inset: 0; display: grid; place-items: center; width: 100%; height: 100%;
+  padding: 0; border: 0; background: transparent; cursor: pointer;
+}
+
+
+.mt-lib-card .thumb .play .tri {
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+  background: rgba(0, 0, 0, .46); border: 1px solid rgba(255, 255, 255, .42);
+  transition: background .15s, border-color .15s, transform .15s;
+}
+
+
+.mt-lib-card .thumb .play .tri::after {
+  content: ''; margin-left: 3px;
+  border-left: 12px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent;
+}
+
+
+.mt-lib-card .thumb .play:hover .tri {
+  background: rgba(0, 0, 0, .74); border-color: #fff; transform: scale(1.08);
+}
+
+
+/* 时长角标：证明这条视频真的读出来了，也让人知道点开要看多久 */
+.mt-lib-card .thumb .dur {
+  position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 4px;
+  background: rgba(0, 0, 0, .62); color: #fff; font-size: 10px; line-height: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* 浏览器解不了的格式（.avi 等）连首帧都出不来：卡片上换成 ⚠，悬停说明怎么办 */
+.mt-lib-card .thumb .bad {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: rgba(0, 0, 0, .55); border: 1px solid var(--warn, #d68a17);
+  color: var(--warn, #d68a17); font-size: 15px; font-weight: 700;
+}
+
+
+/* 播放器（素材库弹窗内的浮层）：深色底、原生 <video controls>，底栏留「上画布 / 关闭」 */
+.mt-lib-player {
+  position: absolute; inset: 0; z-index: 5; display: grid; place-items: stretch; padding: 16px;
+  background: rgba(0, 0, 0, .72);
+}
+
+
+.mt-lib-player .plr {
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; background: #0b0b0d;
+}
+
+
+.mt-lib-player .plr-head {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, .09); color: #e9e9ec;
+}
+
+
+.mt-lib-player .plr-head .nm {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; font-weight: 600;
+}
+
+
+.mt-lib-player .plr-head .sz { flex: none; font-size: 10.5px; color: #9a9aa2; font-variant-numeric: tabular-nums; }
+
+
+.mt-lib-player .plr-head .grow { flex: 1 1 auto; }
+
+
+.mt-lib-player .plr-x {
+  flex: none; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent;
+  color: #b9b9c0; font-size: 16px; line-height: 1; cursor: pointer;
+}
+
+
+.mt-lib-player .plr-x:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+
+
+/* 画面区：<video> 绝对铺满这一块再 object-fit: contain —— 用 max-height: 100% 在 flex 子项里
+   百分比高度不一定解析得出来（实测竖屏视频会按原始尺寸溢出，把底栏和原生控件一起盖住）。 */
+.mt-lib-player .plr-stage {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #000;
+}
+
+
+.mt-lib-player .plr-stage video {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  object-fit: contain; background: #000;
+}
+
+
+.mt-lib-player .plr-err {
+  position: absolute; right: 12px; bottom: 12px; left: 12px; padding: 8px 10px; border-radius: 8px;
+  background: rgba(0, 0, 0, .74); color: #ffc98a; font-size: 11.5px; line-height: 1.6; text-align: center;
+}
+
+
+.mt-lib-player .plr-foot {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px 0 12px;
+  border-top: 1px solid rgba(255, 255, 255, .09);
+}
+
+
+.mt-lib-player .plr-foot .hint { font-size: 10.5px; color: #8d8d95; }
+
+
+.mt-lib-player .plr-foot .grow { flex: 1 1 auto; }
+
+
+.mt-lib-player .plr-btn {
+  height: 26px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 6px;
+  background: rgba(255, 255, 255, .08); color: #ececef; font-size: 11.5px; cursor: pointer;
+}
+
+
+.mt-lib-player .plr-btn:hover { background: rgba(255, 255, 255, .16); }
+
+
+.mt-lib-player .plr-btn.primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+
+
+/* 画布图层之下的背景（透明 / 纯色 / 图片 / 视频），永远在素材下面且不吃鼠标 */
+.mt-canvas-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0;
+  pointer-events: none;
+}
+/* 透明背景的棋盘格：底色跟主题走、方格用半透明灰，深浅两套主题都是「这里没有底色」的观感
+   （绿幕窗口真透明，不能让主播把它当成一块白/黑底——那样上播才是真的坏了） */
+.mt-canvas-bg-checker {
+  background-color: var(--bg-soft, #181818);
+  background-image:
+    linear-gradient(45deg, rgba(128, 128, 128, .20) 25%, transparent 25%, transparent 75%, rgba(128, 128, 128, .20) 75%),
+    linear-gradient(45deg, rgba(128, 128, 128, .20) 25%, transparent 25%, transparent 75%, rgba(128, 128, 128, .20) 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+}
+
+
+/* 2026-12 用户：「选中素材后，右侧的渲染快捷操作，悬浮窗口有标题（工具箱），下面操作按钮（图标+文字）展现方式」
+   原来是挂在预览区右边的一列纯图标（16 个竖排），光看图不知道是什么，得悬停看 title。
+   现在是一个带标题的小浮窗：每格 = 图标 + 文字，分组之间一条横线。 */
+/* 2026-12 用户：「点击素材，快速编辑素材的工具箱要在预览区右侧」——从画布左边挪回预览区右侧，
+   按钮仍然竖着一列排下来（宽度 104px：一列要放下「水平居中」这种四字标签 + 14px 图标）。
+   贴右不贴左的原因：画布是按比例居中的（9:16 竖屏左右都有大片空），右边那条空白正好放工具，
+   压不到画面里的人；只有 16:9 铺满时才会盖住画布右边缘的那一小条。
+   一列比两列高（16 个按钮 / 23px 一行 ≈ 430px），窗口很矮时它自己滚，不让最后一个按钮被裁掉。
+   2026-12 用户（截图圈住这条浮窗）：「宽度变窄一些，而且这个工具栏能够拖拽」——132 → 104，
+   图标 / 字号 / 内边距一起收；拖拽把手是标题栏（见 MtCanvasTools.vue 的 onHeadDown）。 */
+.mt-canvas-tools {
+  position: absolute; top: 50%; right: 8px; left: auto; transform: translateY(-50%); z-index: 30;
+  width: 104px; padding: 6px 6px 7px;
+  display: flex; flex-direction: column; gap: 5px;
+  border: 1px solid var(--float-line); border-radius: 12px;
+  background: var(--float-bg); backdrop-filter: blur(10px);
+  box-shadow: var(--float-shadow);
+  color: var(--float-fg);
+  max-height: calc(100% - 16px); overflow: hidden auto; scrollbar-width: thin;
+}
+
+/* 标题「工具箱」：左边一道 3px 的强调色小竖条当视觉锚点 */
+.mt-canvas-tools .tb-head {
+  flex: none; display: flex; align-items: center; gap: 6px;
+  padding: 1px 2px 5px; border-bottom: 1px solid var(--float-line);
+  font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--float-fg-on);
+  user-select: none;
+  cursor: grab;            /* 标题栏 = 拖拽把手（2026-12 用户：「这个工具栏能够拖拽」） */
+  touch-action: none;      /* 触屏上别让浏览器先滚走，拖拽要跟着手指 */
+}
+
+.mt-canvas-tools .tb-head::before {
+  content: ""; flex: none; width: 3px; height: 11px; border-radius: 2px; background: var(--accent);
+}
+
+/* 拖动把手（六点）：放标题右边、贴住边缘，平时淡一点，拖起来变亮 */
+.mt-canvas-tools .tb-grip {
+  margin-left: auto; flex: none; width: 8px; height: 14px;
+  opacity: .38; transition: opacity .15s ease;
+}
+.mt-canvas-tools .tb-head:hover .tb-grip { opacity: .62; }
+.mt-canvas-tools.dragging { user-select: none; }
+.mt-canvas-tools.dragging .tb-head { cursor: grabbing; }
+.mt-canvas-tools.dragging .tb-grip { opacity: .8; }
+
+/* 按钮网格：一列（工具箱按用户要求竖排），每格一个「图标 + 文字」的按钮 */
+.mt-canvas-tools .tb-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+
+.mt-canvas-tools .tb {
+  min-width: 0; height: 23px; display: flex; align-items: center; gap: 4px;
+  padding: 0 5px; border: 0; border-radius: 7px; background: transparent;
+  color: var(--float-fg); font-size: 11px; line-height: 1;
+  cursor: pointer; text-align: left;
+}
+
+.mt-canvas-tools .tb .ico { flex: none; width: 14px; height: 14px; }
+.mt-canvas-tools .tb .ico svg { width: 14px; height: 14px; display: block; }
+
+/* 标签截断而不是换行：按钮高度固定，一列里才不会一行高一行低 */
+.mt-canvas-tools .tb .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mt-canvas-tools .tb:hover:not(:disabled) { background: var(--float-hover); color: var(--float-fg-on); }
+
+.mt-canvas-tools .tb:disabled { opacity: .38; cursor: default; }
+/* 常亮类按钮（左右 / 上下镜像）：正在翻转时保持高亮，不然看不出现在的状态 */
+.mt-canvas-tools .tb.on { background: var(--float-hover); color: var(--accent); }
+
+.mt-canvas-tools .tb.danger:hover:not(:disabled) { background: rgba(255, 70, 114, .16); color: var(--err); }
+
+/* 分组线：一条横线，两端留一点白（一列网格里它也是整行） */
+.mt-canvas-tools .sep { grid-column: 1 / -1; height: 1px; margin: 1px 2px; background: var(--float-line); }
+
+
+/* 选中素材的十字参考线（不拦鼠标，纯提示） */
+.mt-guide { position: absolute; z-index: 45; pointer-events: none; opacity: .9; }
+
+
+.mt-guide-h { left: 0; right: 0; border-top: 1px dashed var(--accent); }
+
+
+.mt-guide-v { top: 0; bottom: 0; border-left: 1px dashed var(--accent); }
+
+
+.mt-guide-px {
+  position: absolute; z-index: 46; pointer-events: none; white-space: nowrap;
+  padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(254, 44, 85, .55);
+  background: rgba(0, 0, 0, .74); color: #fff; font-size: 10px; line-height: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.mt-guide-px.w { left: 6px; transform: translateY(-50%); }
+
+
+.mt-guide-px.h { bottom: 6px; transform: translateX(-50%); }
+
+@media (max-width: 1320px) {
+  .mt-add-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 1180px) {
+  .mt-lib-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+
+.access-modal .mt-dlg-body {
+  padding: 14px 18px 18px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+
+
+.page-dlg .mt-dlg-body { padding: 12px 14px 14px; }
+
+
+.page-dlg .mt-dlg-body > .page { height: 100%; }
+
+
+/* 2026-12 用户「整体界面比较乱」：工具条上左边是画面控件、右边是播报操作，
+   两堆东西视觉上分不开。给播报那组套一层极淡的圆角底，读成「一组按钮」而不是散开的图标。 */
+.mt-canvas-actions .console-bar {
+  padding: 2px 7px;
+  margin: 0;
+  background: var(--float-hover);
+  border: 1px solid var(--float-line);
+  border-radius: 9px;
+  box-shadow: none;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  gap: 4px;
+  min-width: 0;
+}
+
+
+/* 「播报操作」这个标题在中控台里是分区标签，搬到工具条上就是多余的字 */
+.mt-canvas-actions .console-bar .cb-title { display: none; }
+
+
+.mt-canvas-actions .console-bar .icon-btn { flex: none; }
+
+
+.mt-canvas-actions .console-bar .switch { flex: none; font-size: 11px; }
+
+
+.mt-canvas-actions .console-bar .switch .track { width: 28px; height: 16px; }
+
+
+.mt-canvas-actions .console-bar .switch .track::after { width: 12px; height: 12px; }
+
+
+.mt-canvas-actions .console-bar .sep { opacity: .5; }
+
+/* ── 画布用的 v4 变量兜底（本地 styles.css 里没有这几个）──
+   颜色仍跟着本地的 --accent / 中性色走，不引入其它工程的深色调色板。 */
+:root {
+  --accent-hover: var(--accent);
+  --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
+  --field: rgba(127, 127, 127, .10);
+  --chip-bg: rgba(127, 127, 127, .14);
+  --wash: rgba(127, 127, 127, .08);
+
+  /* 画布上的浮动层（选中素材的工具条 / 分组底）：必须自带一套配色。
+     2026-12 用户：「白天模式时，操作素材的悬浮框样式要优化，夜间模式是可以的，但白天模式看不清」
+     —— 原来写死 rgba(30,30,30,.86) 的深底，可图标用的是 --text-dim，白天模式下它是深灰
+     （#374151），深灰压深底等于看不见。所以底色和字色一起按主题给。 */
+  --float-bg: rgba(255, 255, 255, .94);
+  --float-line: rgba(15, 23, 42, .12);
+  --float-fg: #374151;
+  --float-fg-on: #111827;
+  --float-hover: rgba(15, 23, 42, .07);
+  --float-shadow: 0 10px 26px -14px rgba(17, 24, 39, .38), 0 2px 6px rgba(17, 24, 39, .08);
+}
+
+/* 夜间模式：沿用原来的深色玻璃，只是把颜色收进变量 */
+html[data-theme="dark"] {
+  --float-bg: rgba(30, 30, 30, .86);
+  --float-line: rgba(255, 255, 255, .10);
+  --float-fg: #dbe2ee;
+  --float-fg-on: #ffffff;
+  --float-hover: rgba(255, 255, 255, .10);
+  --float-shadow: 0 12px 28px -14px rgba(0, 0, 0, .95);
+}
+
+/* ── 本地覆盖（2026-12 用户：「缩小后中间的预览区变形」）─────────────
+   ① 画布不许被 flex 的 align-items: stretch 拉高：对齐交给 .mt-canvas-board 的 margin:auto，
+      放得下就居中，放大到超出可视区时 auto 外边距归零、左上角不会被切掉。
+   ② 自适应模式下画布尺寸只由上面那条 width: min(100cqw, 100cqh * var(--ar)) 决定
+      （MtCanvasStage 在 fit 模式不再写行内宽高），窗口一缩就跟着缩。 */
+.mt-stage-scroll { align-items: flex-start; }
+/* 视频素材绿幕抠像：<video> 只解码，画面画到这块 canvas 上（尺寸同样按百分比铺满图层框） */
+.mt-layer-key {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  /* 抠像画面压在背景类（.mt-layer-live-bg / .mt-layer-key-bg）上面，见下面那段分层说明 */
+  position: relative;
+  z-index: 1;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   摄像头设置弹窗（2026-12 用户：「参考直播伴侣实现添加摄像头素材的所有功能和界面」）
+   左栏竖排分节 + 右栏表单，右侧再挂一列预览；尺寸对齐直播伴侣那张 820×620 的弹窗。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* 背景虚化那份是同一路流的模糊副本，垫在前景下面、铺满图层框 */
+.mt-layer-live-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; pointer-events: none;
+  z-index: 0;
+}
+
+/* 抠像之后的替换背景图（用户：「上传素材」）：垫在 canvas 下面，透明处透出来就是它 */
+.mt-layer-key-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; pointer-events: none;
+  z-index: 0;
+}
+
+/* 摄像头 / 投屏这一层的上下顺序（2026-12 用户：「摄像头，绿幕抠图，选择了背景图，
+   背景图应该在摄像头的底部」——背景图当时把整个摄像头盖住了）：
+   .mt-layer-live-bg / .mt-layer-key-bg 是绝对定位，canvas.mt-layer-key 与 <video>.mt-layer-live
+   是行内内容；按 CSS 绘制顺序，绝对定位（z-index:auto）的那两个画在定位层，**晚于**行内内容，
+   所以只有 DOM 顺序在前面并不够——只看 DOM 会以为 img 在 canvas 下面，实际是 img 盖在 canvas 上。
+   这里显式分层：背景 0、画面 1。
+   别改成 z-index:-1：那会穿到 .mt-layer.live 自己的 #000 底色后面去，整层直接看不见。 */
+.mt-layer-live {
+  position: relative;
+  z-index: 1;
+}
+
+.mt-cam-dlg {
+  width: min(880px, 100%);
+  height: min(620px, calc(100vh - 56px));
+}
+
+/* 这个弹窗自己管滚动：正文不整体滚，左栏与表单各滚各的 */
+.mt-cam-dlg > .mt-dlg-body {
+  display: flex; padding: 0; overflow: hidden;
+}
+
+.cam-hbtn {
+  flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px;
+  background: transparent; color: var(--muted); font-size: 13px; font-weight: 700;
+  line-height: 1; cursor: pointer; display: grid; place-items: center;
+}
+
+.cam-hbtn:hover, .cam-hbtn.on { background: var(--chip-bg); color: var(--text); }
+
+.cam-body { display: flex; min-height: 0; flex: 1; }
+
+/* 左栏：竖排分节 */
+.cam-nav {
+  flex: 0 0 132px; display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 8px; overflow: auto;
+  border-right: 1px solid var(--hairline, rgba(255, 255, 255, .07));
+  background: var(--wash);
+}
+
+.cam-nav-item {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--muted); font: inherit; font-size: 12px;
+  text-align: left; cursor: pointer;
+}
+
+.cam-nav-item:hover { background: var(--field); color: var(--text); }
+
+.cam-nav-item.on { background: var(--field); color: var(--text); font-weight: 600; }
+
+.cam-nav-item .dot {
+  flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #ff4d4f;
+}
+
+/* 右栏：分节标题 + 表单 + 预览 */
+.cam-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow: auto; padding: 12px 16px 16px; }
+
+.cam-sec-head {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--hairline, rgba(255, 255, 255, .07));
+}
+
+.cam-sec-head .t { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.cam-sec-head .grow { flex: 1; }
+
+.cam-link {
+  padding: 0; border: 0; background: transparent; color: var(--accent);
+  font: inherit; font-size: 11.5px; cursor: pointer;
+}
+
+.cam-link:hover { text-decoration: underline; }
+
+.cam-cols { display: flex; gap: 16px; align-items: flex-start; min-height: 0; }
+
+.cam-form { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+
+/* 表单行沿用素材设置弹窗的 .insp-row，只把标签列加宽到直播伴侣那种「两列」观感 */
+.mt-cam-dlg .insp-row .k { flex: 0 0 76px; }
+
+.mt-cam-dlg .insp-row select { flex: 1 1 auto; min-width: 0; }
+
+.mt-cam-dlg .insp-row select:disabled { opacity: .62; cursor: not-allowed; }
+
+.mt-cam-dlg .insp-row input[type="range"] { flex: 1 1 auto; min-width: 60px; }
+
+.cam-form .val {
+  flex: 0 0 54px; text-align: right; color: var(--muted);
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}
+
+.mt-cam-dlg .ly-sec { margin-top: 4px; }
+
+/* 分段按钮（旋转档位 / 美妆预设） */
+.seg {
+  flex: 1 1 auto; display: inline-flex; gap: 2px; padding: 2px;
+  border-radius: 8px; background: var(--wash); border: 1px solid var(--border);
+}
+
+.seg > button {
+  flex: 1 1 0; height: 22px; padding: 0 8px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer;
+}
+
+.seg > button:hover { color: var(--text); }
+
+.seg > button.on { background: var(--field); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong, rgba(255,255,255,.18)); }
+
+.seg.wide { display: flex; }
+
+/* 方向按钮：图标 + 文字 */
+.cam-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.cam-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--field);
+  color: var(--text-dim); font: inherit; font-size: 11.5px; cursor: pointer;
+}
+
+.cam-btn svg { width: 13px; height: 13px; }
+
+.cam-btn:hover { border-color: var(--border-strong, rgba(255, 255, 255, .2)); color: var(--text); }
+
+.cam-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-weak); }
+
+.insp-btns label.mini.file { position: relative; overflow: hidden; display: inline-grid; place-items: center; }
+
+.insp-btns label.mini.file > input[type="file"] {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
+}
+
+.cam-help { border: 1px dashed var(--border); }
+
+/* 右列预览 */
+.cam-side { flex: 0 0 208px; display: flex; flex-direction: column; gap: 6px; }
+
+.cam-prev {
+  position: relative; width: 100%; max-height: 208px; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 8px; background: #000;
+}
+
+.cam-prev-v { width: 100%; height: 100%; display: block; object-fit: cover; }
+
+.cam-prev-msg {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 10px;
+  color: #ffb4c4; font-size: 11px; text-align: center; background: rgba(0, 0, 0, .55);
+}
+
+.cam-prev-info { margin: 0; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+
+.cam-prev-tip { margin: 0; color: var(--text-dim); font-size: 10.5px; line-height: 1.45; }
+
+/* ─── 数字人设置弹窗（2026-12 用户：「数字人设置要参考摄像头设置，能够对数字人处理，比如模糊周边」）──
+   壳子直接复用摄像头设置那张（.mt-cam-dlg / .cam-nav / .cam-cols / .cam-prev），只补三处：
+   分节小标题（.ly-sec 原本只长在素材设置弹窗里）、通道单选行、预览 iframe。 */
+.mt-avdlg .ly-sec {
+  margin: 8px 0 0; font-size: 11.5px; font-weight: 600; color: var(--text-dim);
+}
+.mt-avdlg .avd-chs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+.mt-avdlg .avd-chs .chk { display: inline-flex; align-items: center; gap: 4px; color: var(--text-dim); font-size: 11.5px; }
+.mt-avdlg .avd-empty { color: var(--muted); font-size: 11px; }
+/* 预览块固定高度：数字人比例由流决定（9:16 / 4:5 都有），按 208 见方给一块取景框，画面在里面 contain */
+.mt-avdlg .cam-prev { height: 208px; }
+.mt-avdlg .avd-prev { width: 100%; height: 100%; display: block; border: 0; background: transparent; }
+
+/* ─── 视频素材设置弹窗（2026-12 用户：「视频界面设置的结构也参考摄像头设置」）──
+   壳子同样复用摄像头设置那张，补分节小标题、预览里的 video / 抠像 canvas 与拖动换帧的进度条。 */
+.mt-vddlg .ly-sec { margin: 8px 0 0; font-size: 11.5px; font-weight: 600; color: var(--text-dim); }
+.mt-vddlg .cam-prev { height: 208px; background: #0b0f14; }
+.mt-vddlg .vd-media { width: 100%; height: 100%; display: block; object-fit: contain; }
+.mt-vddlg .vd-key { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mt-vddlg .vd-seek { width: 100%; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+
+/* ─── 关键词 / 礼物设置弹窗（2026-12 用户：「关键词和礼物设置，界面也要像素材弹窗一样」）──
+   外壳直接复用 .mt-cam-dlg；这里只补规则表单的控件和右侧「触发预览」卡。 */
+.bc-rule-dlg .mt-dlg-head .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-rule-dlg .cam-form { gap: 9px; }
+.bc-rule-dlg .insp-row .k { flex-basis: 84px; }
+.bc-rule-dlg .insp-row input[type="number"] { flex: 0 0 84px; width: 84px; }
+.bc-rule-dlg .insp-row .hint { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.bc-rule-dlg .insp-row textarea { width: 100%; resize: vertical; }
+
+/* 动作 / 连续动作类型：和素材弹窗同一套圆点单选，但用主题紫（不用抠像那套粉色） */
+.bc-radios { display: flex; flex-wrap: wrap; gap: 6px 8px; flex: 1 1 auto; min-width: 0; }
+.bc-radio {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  color: var(--text-dim); font-size: 11.5px; cursor: pointer; user-select: none;
+}
+.bc-radio:hover { border-color: var(--border-strong); color: var(--text); }
+.bc-radio input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; }
+.bc-radio .dot {
+  flex: none; width: 13px; height: 13px; border-radius: 50%; box-sizing: border-box;
+  border: 1.5px solid var(--border-strong);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.bc-radio.on { color: var(--text); border-color: var(--accent); background: var(--accent-weak); }
+.bc-radio.on .dot { border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--accent); }
+
+/* 右侧触发预览（关键词 / 礼物共用；不画假画面，只实时列当前填写会怎么播） */
+.bc-prev {
+  display: flex; flex-direction: column; gap: 8px; min-height: 190px; padding: 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--wash);
+}
+.bc-prev-top { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; letter-spacing: .08em; }
+.bc-prev-badge {
+  margin-left: auto; padding: 1px 6px; border-radius: 8px; background: var(--accent-weak);
+  color: var(--accent); font-size: 9.5px; letter-spacing: 0;
+}
+.bc-prev-badge.off { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
+.bc-prev-kw { color: var(--text); font-size: 17px; font-weight: 700; line-height: 1.25; word-break: break-word; }
+.bc-prev-sub { color: var(--muted); font-size: 10.5px; }
+.bc-prev-flow { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.bc-prev-step {
+  display: flex; align-items: flex-start; gap: 7px; padding: 7px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+}
+.bc-prev-step.off { opacity: .55; }
+.bc-prev-step .n {
+  flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent-weak); color: var(--accent); font-size: 10px; font-weight: 700;
+}
+.bc-prev-step .tx { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bc-prev-step .lbl { color: var(--muted); font-size: 10px; }
+.bc-prev-step .val { color: var(--text); font-size: 11px; line-height: 1.45; word-break: break-word; }
+.bc-prev-gift { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bc-prev-ico {
+  flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+  overflow: hidden; color: #fff; font-size: 15px; font-weight: 700;
+}
+.bc-prev-ico img { width: 100%; height: 100%; object-fit: contain; }
+.bc-prev-gift-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bc-prev-name { color: var(--text); font-size: 14px; font-weight: 700; word-break: break-word; }
+
+/* 窄窗口（笔记本 1366×768 及以下）把预览收到表单下面，别把表单挤成一条 */
+@media (max-width: 720px) {
+  .cam-cols { flex-direction: column-reverse; }
+  .cam-side { flex: none; width: 100%; }
+  .cam-prev { max-height: 160px; }
+}
+
+/* 「做不到」的那几行：只有名字 + 标记，没有滑杆 */
+.cam-soon-row { display: flex; align-items: center; gap: 7px; font-size: 11.5px; }
+.cam-soon-row .k { flex: 0 0 62px; color: var(--muted); }
+
+.cam-soon-badge {
+  flex: none; padding: 1px 6px; border-radius: 8px;
+  background: rgba(255, 255, 255, .06); border: 1px solid var(--border);
+  color: var(--muted); font-size: 9.5px; font-weight: 400; white-space: nowrap;
+}
+
+label.switch.dis { opacity: .6; cursor: not-allowed; }
+
+/* ─── 美妆设置：风格整妆色卡 + 局部妆容清单 ─── */
+.cam-swatch-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 10px 6px; align-items: start;
+}
+.cam-swatch {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 0; border: 0; background: transparent; color: var(--text-dim);
+  font: inherit; font-size: 11px; cursor: pointer;
+}
+.cam-swatch .dot {
+  display: grid; place-items: center;
+  width: 48px; height: 48px; border-radius: 50%;
+  background: var(--surface-3); border: 1px solid var(--border-strong, rgba(255, 255, 255, .18));
+  box-shadow: inset 0 -6px 10px rgba(0, 0, 0, .18);
+  transition: box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.cam-swatch .dot svg { width: 26px; height: 26px; }
+.cam-swatch .dot svg circle, .cam-swatch .dot svg path {
+  fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round;
+}
+.cam-swatch .lb { white-space: nowrap; }
+.cam-swatch:hover { color: var(--text); }
+.cam-swatch:hover .dot { transform: translateY(-1px); }
+.cam-swatch.on { color: var(--text); }
+.cam-swatch.on .dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent, #6c5ce7); }
+/* ─── 绿幕抠图：模式单选 / 高级空背景卡片 / 取色 / 参数模板 / 背景素材 tabs ─── */
+.cam-radios { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+
+.cam-radio {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; color: var(--text-dim); cursor: pointer;
+}
+.cam-radio input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; }
+.cam-radio .dot {
+  width: 13px; height: 13px; border-radius: 50%; flex: none;
+  border: 1.5px solid var(--border-strong);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.cam-radio.on { color: var(--text); }
+.cam-radio.on .dot { border-color: #ff3b6b; box-shadow: inset 0 0 0 3px #ff3b6b; }
+.cam-radio.off { opacity: .45; cursor: not-allowed; }
+
+/* 高级：空背景抠图步骤卡 */
+.cam-keycard {
+  display: flex; flex-direction: column; gap: 9px;
+  padding: 12px; border-radius: 10px;
+  background: var(--wash); border: 1px solid var(--border);
+}
+.cam-steps { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.cam-step { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.cam-step i {
+  display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: rgba(255, 255, 255, .1); color: var(--muted);
+  font-style: normal; font-size: 10.5px; font-weight: 600;
+}
+.cam-step.on { color: var(--text); }
+.cam-step.on i { background: var(--info); color: #fff; }
+.cam-step-line { flex: 1 1 auto; height: 1px; background: var(--border); }
+
+.cam-keycard-lead { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--text-dim); }
+
+/* 三张提示卡：绿幕干净 / 不能有人 / 不能有杂物 */
+.cam-keyhints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cam-keyhints .hint {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+  min-height: 96px; padding: 8px; border-radius: 8px;
+  background: linear-gradient(180deg, #1f9440, #13702d);
+  color: #eafff0; font-size: 11px; text-align: center;
+}
+.cam-keyhints .hint.no { background: linear-gradient(180deg, #6c3a34, #492721); color: #f7e7e3; }
+.cam-keyhints .hint .mark {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: rgba(255, 255, 255, .24);
+  font-style: normal; font-size: 14px; font-weight: 700;
+}
+.cam-keyhints .hint.no .mark { background: #e5484d; color: #fff; }
+
+.cam-key-btn {
+  align-self: center; min-width: 62%; height: 34px; padding: 0 18px;
+  border: 0; border-radius: 8px; cursor: pointer;
+  background: #ff3b6b; color: #fff; font: inherit; font-size: 12px; font-weight: 600;
+}
+.cam-key-btn:hover { filter: brightness(1.06); }
+.cam-key-btn:disabled { opacity: .72; cursor: progress; }
+
+/* 取色一行：色块 + 十六进制 + 吸管 + 自动取色 + 重置 */
+.cam-pickrow, .cam-tplrow { display: flex; align-items: center; gap: 7px; font-size: 11.5px; }
+.cam-pickrow .k, .cam-tplrow .k { flex: 0 0 52px; color: var(--muted); }
+.cam-pickrow input[type="color"] { width: 30px; height: 24px; padding: 0; border-radius: 6px; }
+.cam-pickrow .hex {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .3px;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.cam-eyedrop, .cam-auto {
+  height: 24px; padding: 0 10px; border-radius: 7px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--field);
+  color: var(--text); font: inherit; font-size: 11px;
+}
+.cam-auto { background: #ff3b6b; border-color: transparent; color: #fff; font-weight: 600; }
+.cam-eyedrop:hover, .cam-auto:hover { filter: brightness(1.08); }
+.cam-eyedrop:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+.cam-reset {
+  width: 24px; height: 24px; border-radius: 7px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--muted);
+  font: inherit; font-size: 13px; line-height: 1;
+}
+.cam-reset:hover { color: var(--text); border-color: var(--border-strong); }
+
+/* 参数模板 */
+.cam-tpl {
+  height: 26px; padding: 0 12px; border-radius: 7px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--text-dim); font: inherit; font-size: 11px;
+}
+.cam-tpl.on { color: #ff3b6b; border-color: #ff3b6b; background: rgba(255, 59, 107, .1); }
+
+/* 弹窗里的小按钮：.mini 的基础样式只写在 .mt-canvas-page 作用域里（页面早就不挂这个类了），
+   摄像头弹窗挂在 App 根下拿不到，这里补一份——不然「刷新 / 画质复位 / 清零 / 卸妆 / 上传素材」都是一行纯文字 */
+.mt-cam-dlg .mini {
+  flex: none; height: 24px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px;
+  background: transparent; color: var(--text-dim); font: inherit; font-size: 11px; cursor: pointer;
+}
+.mt-cam-dlg .mini:hover { background: var(--chip-bg); color: var(--text); border-color: var(--border-strong, rgba(255, 255, 255, .16)); }
+.mt-cam-dlg .mini.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+.mt-cam-dlg .mini.primary:hover { background: var(--accent-hover, var(--accent)); color: #fff; }
+
+/* 背景素材 / AI素材 两个 tab（2026-12 起都要点，右边多了「上传素材」） */
+.cam-tabs { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.cam-tab {
+  height: 28px; padding: 0 12px; border-radius: 7px;
+  border: 1px solid transparent; background: transparent;
+  color: var(--text-dim); font: inherit; font-size: 11.5px; cursor: default;
+}
+.cam-tab.on { color: var(--text); border-color: #ff3b6b; background: rgba(255, 255, 255, .03); }
+.cam-tab.off { opacity: .5; border-style: dashed; border-color: var(--border); }
+/* 这两个 tab 现在是要点的，右上角再挂一个上传按钮 */
+.cam-tabs.row { flex-wrap: wrap; }
+.cam-tabs.row .cam-tab { cursor: pointer; }
+.cam-tabs.row .cam-tab.off { border-style: solid; }
+.cam-tabs .grow { flex: 1 1 auto; }
+.cam-tabs label.mini.file { position: relative; display: inline-grid; place-items: center; cursor: pointer; }
+.cam-tabs label.mini.file > input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.cam-tabs label.mini.file.dis { opacity: .6; cursor: progress; }
+
+/* 替换背景图网格：无 + 素材库里的图片（点一张就设成抠像背景） */
+.cam-bg-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px; width: 100%;
+}
+.cam-bg-item {
+  position: relative; display: block; padding: 0; overflow: hidden;
+  aspect-ratio: 16 / 10; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--wash);
+  color: var(--text-dim); font: inherit;
+}
+.cam-bg-item img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.cam-bg-item .none { display: grid; place-items: center; width: 100%; height: 100%; }
+.cam-bg-item .none svg { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.cam-bg-item .lb {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 9px 4px 3px;
+  font-size: 10px; line-height: 1.2; text-align: center; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: linear-gradient(to top, rgba(0, 0, 0, .72), rgba(0, 0, 0, 0));
+}
+.cam-bg-item:hover { border-color: var(--border-strong); }
+.cam-bg-item.on { border-color: #ff3b6b; box-shadow: 0 0 0 1px #ff3b6b inset; }
+
+@media (max-width: 720px) {
+  .cam-keyhints { grid-template-columns: 1fr; }
+  .cam-keyhints .hint { min-height: 56px; flex-direction: row; justify-content: flex-start; }
+}
+
+/* 蒙版裁切层（原来还挂着运镜动画，2026-12 用户「摄像头设置上面圈起来的功能去掉」后
+   运镜 / 氛围整套删掉，这一层留下给蒙版用）：视频自己的 transform 已经被旋转 / 翻转 / 数字变焦占了，
+   外层再裁一次，放大 / 平移出去的部分不会溢出素材框。 */
+.mt-live-fx { position: absolute; inset: 0; overflow: hidden; transform-origin: 50% 50%; will-change: transform; }
+/* ───────── 素材 ⋯ 菜单：滤镜效果 / 蒙版 / 转场效果 + 二级列表（2026-12 用户：素材菜单截图）───────── */
+/* 二级列表是原地展开的（和直播伴侣一样），不是另开弹窗：转场那栏 19 条、滤镜 27 项，
+   框最高 420px（小窗口再按视口收一收），超了在自己的框里滚，不把菜单顶出屏幕 */
+.mt-lmenu .hd.sub {
+  display: flex; align-items: center; gap: 6px;
+  max-width: none; color: var(--text); font-size: 11.5px; font-weight: 600;
+}
+.mt-lmenu .hd.sub .back {
+  flex: none; width: 18px; height: 20px; padding: 0; border: 0; border-radius: 5px;
+  background: transparent; color: var(--text-dim); font: inherit; font-size: 16px; line-height: 1; cursor: pointer;
+}
+.mt-lmenu .hd.sub .back:hover { background: var(--chip-bg); color: var(--text); }
+.mt-lmenu .sub-list { max-height: min(420px, calc(100vh - 56px)); overflow: auto; }
+.mt-lmenu .item.on { color: #ff5c85; }
+.mt-lmenu .item .tick { margin-left: auto; color: #ff5c85; font-size: 11px; }
+/* 已设置过的小圆点（直播伴侣视频素材菜单里「滤镜效果」右边那个 ●） */
+.mt-lmenu .item .dot { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .75; }
+
+/* ───────── 转场效果：素材出现时播一次的入场动画（拖进画布 / 切回场景 / 改完设置重绘）───────── */
+/* 不加 fill-mode：播完就交回图层自己的 opacity / transform，不和用户的设置打架。
+   表在 fx-model.js 的 TRANS_PRESETS，绿幕窗口（wall.css 的 scn-tr-*）是同一套关键帧、同名同形。
+   2026-12-03 用户：「所有组件转场效果再增加一些」——现在 19 条（无 + 18 个效果）：
+   位移 5 项（含新增的下滑入 / 斜滑入）、缩放与旋转翻转 6 项（新增旋转进入 / 横向翻转 / 纵向翻转）、
+   弹性 3 项（弹入 / 坠落 / 摇摆）、色调 4 项（淡入 / 模糊 / 灰度 / 闪白）。
+   位移用百分比，素材多大都飞入同样的比例。 */
+.mt-layer.mt-tr-fade { animation: mt-tr-fade .55s ease; }
+.mt-layer.mt-tr-zoomin { animation: mt-tr-zoomin .55s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-zoomout { animation: mt-tr-zoomout .55s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-left { animation: mt-tr-left .5s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-right { animation: mt-tr-right .5s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-up { animation: mt-tr-up .5s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-down { animation: mt-tr-down .5s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-corner { animation: mt-tr-corner .52s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-spin { animation: mt-tr-spin .6s ease; }
+.mt-layer.mt-tr-spinin { animation: mt-tr-spinin .62s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-flipx { animation: mt-tr-flipx .62s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-flipy { animation: mt-tr-flipy .62s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-bounce { animation: mt-tr-bounce .62s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer.mt-tr-drop { animation: mt-tr-drop .6s cubic-bezier(.45, 0, .7, 1); }
+.mt-layer.mt-tr-swing { animation: mt-tr-swing .62s ease-out; transform-origin: 50% 0; }
+.mt-layer.mt-tr-blur { animation: mt-tr-blur .6s ease; }
+.mt-layer.mt-tr-gray { animation: mt-tr-gray .62s ease; }
+.mt-layer.mt-tr-flash { animation: mt-tr-flash .55s ease-out; }
+@keyframes mt-tr-fade { from { opacity: 0; } }
+@keyframes mt-tr-zoomin { from { transform: scale(.86); opacity: 0; } }
+@keyframes mt-tr-zoomout { from { transform: scale(1.14); opacity: 0; } }
+@keyframes mt-tr-left { from { transform: translate3d(-24%, 0, 0); opacity: 0; } }
+@keyframes mt-tr-right { from { transform: translate3d(24%, 0, 0); opacity: 0; } }
+@keyframes mt-tr-up { from { transform: translate3d(0, -24%, 0); opacity: 0; } }
+@keyframes mt-tr-down { from { transform: translate3d(0, 24%, 0); opacity: 0; } }
+@keyframes mt-tr-corner { from { transform: translate3d(-26%, 26%, 0); opacity: 0; } }
+@keyframes mt-tr-spin { from { transform: rotate(-12deg) scale(.9); opacity: 0; } }
+@keyframes mt-tr-spinin { from { transform: rotate(75deg) scale(.6); opacity: 0; } }
+/* 翻转要带透视，不然看着只是「压扁」；透视值取盒子高度的量级，大素材也不会穿帮 */
+@keyframes mt-tr-flipx { from { transform: perspective(760px) rotateY(-78deg); opacity: 0; } }
+@keyframes mt-tr-flipy { from { transform: perspective(760px) rotateX(72deg); opacity: 0; } }
+/* 弹入 / 坠落 / 摇摆是多个关键帧的过冲：起手小一点、中间弹过去、最后落回原位 */
+@keyframes mt-tr-bounce {
+  0% { transform: scale(.56); opacity: 0; }
+  55% { transform: scale(1.06); opacity: 1; }
+  78% { transform: scale(.985); }
+  100% { transform: scale(1); }
+}
+@keyframes mt-tr-drop {
+  0% { transform: translate3d(0, -42%, 0); opacity: 0; }
+  62% { transform: translate3d(0, 5%, 0); opacity: 1; }
+  82% { transform: translate3d(0, -1.5%, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes mt-tr-swing {
+  0% { transform: rotate(-9deg); opacity: 0; }
+  55% { transform: rotate(3.5deg); opacity: 1; }
+  80% { transform: rotate(-1.2deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes mt-tr-blur { from { filter: blur(9px); opacity: 0; } }
+@keyframes mt-tr-gray { from { filter: grayscale(1) brightness(.92); opacity: 0; } }
+@keyframes mt-tr-flash {
+  0% { filter: brightness(2.6) saturate(.35); opacity: 0; }
+  55% { filter: brightness(1.18); opacity: 1; }
+  100% { filter: brightness(1); }
+}
+
+/* ───────── 视频设置弹窗（2026-12 用户：图2 播放设置 / 高级音频属性设置 / 高级视频设置）───────── */
+/* 这几个 label 直接挂在弹窗 body 下（不在 .insp-row 里），得单独给样式 */
+.mt-lydlg .chk {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--text-dim); font-size: 11.5px; line-height: 1.5; cursor: pointer;
+}
+.mt-lydlg .chk.wide { display: flex; }
+.mt-lydlg .chk input[type="checkbox"], .mt-lydlg .chk input[type="radio"] { flex: none; accent-color: var(--accent); }
+.mt-lydlg .chk.dis { opacity: .5; cursor: not-allowed; }
+/* 可折叠的分节标题（高级音频属性设置 / 高级视频设置） */
+.mt-lydlg .ly-sec.fold { cursor: pointer; user-select: none; }
+.mt-lydlg .ly-sec .caret { font-size: 9px; color: var(--muted); transition: transform .15s; }
+.mt-lydlg .ly-sec .caret.up { transform: rotate(180deg); }
+/* 右上角那颗蓝字链接（「调音台」）——本程序没有，置灰不可点 */
+.mt-lydlg .ly-link {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0;
+  background: transparent; color: #5b9bff; font: inherit; font-size: 11.5px; cursor: pointer;
+}
+.mt-lydlg .ly-link:disabled { color: var(--muted); opacity: .7; cursor: not-allowed; }
+/* 绿幕抠图那包参数的深色子卡片（抠像参数压在里面，和「无 / 绿幕抠图」两个选项分开） */
+.mt-lydlg .ly-sub {
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 7px 9px; border-radius: 9px; background: rgba(255, 255, 255, .05);
+}
+/* 2026-12 用户：「优化视频素材设置弹窗，弹窗中不要有这么多的描述文字，布局结构要调整，更紧凑」——
+   长段说明改成控件自带的小提示（行内 em / 「?」图标 + title 悬停可见），行距与分节间距一起收紧。 */
+.mt-lydlg .mt-dlg-body { gap: 6px; }
+.mt-lydlg .ly-sec { margin: 6px 0 0; }
+.mt-lydlg .chk { gap: 5px; line-height: 1.35; }
+.mt-lydlg .chk-tip {
+  margin-left: 4px; font-style: normal; font-size: 10.5px; color: var(--muted);
+}
+.mt-lydlg .hint-i {
+  display: inline-grid; place-items: center; width: 13px; height: 13px; margin-left: 4px;
+  border: 1px solid var(--border); border-radius: 50%; font-size: 9px; font-weight: 400;
+  color: var(--muted); vertical-align: middle; cursor: help;
+}
+.mt-lydlg .insp-row { gap: 6px; }
+.mt-lydlg .insp-row .v { min-width: 32px; }
+/* 「启用的数字人」复选列表（2026-12 用户：「增加一个启用的数字人列表，列表也是复选」）：
+   一家一个勾，窄了自动折行；一行都没启用时给上面那句提示 */
+.mt-lydlg .ly-chs { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+/* 「直播播报 / 回复播报」两个开关排一行（2026-12-03 用户：「圈起来的组件一行」）：
+   第二个标签前留一截空，两组开关一眼分得开 */
+.mt-lydlg .ly-kinds .k2 { margin-left: 26px; }
+.mt-lydlg .ly-chs-empty { font-size: 11.5px; color: var(--muted); }
+/* 数字人的「直播播报 / 回复播报」开关（2026-12-03 用户：「增加2个开关组件」）：
+   胶囊轨道 + 白色滑块，开 = accent 底，关 = 灰底；input 藏起来但仍可聚焦（键盘可达）。 */
+.mt-lydlg .ly-switch { display: inline-flex; align-items: center; cursor: pointer; user-select: none; }
+.mt-lydlg .ly-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.mt-lydlg .ly-switch .track {
+  position: relative; flex: none; width: 34px; height: 18px; border-radius: 999px;
+  background: rgba(139, 149, 167, .38); transition: background .16s;
+}
+.mt-lydlg .ly-switch .knob {
+  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; transition: transform .16s;
+}
+.mt-lydlg .ly-switch input:checked + .track { background: var(--accent); }
+.mt-lydlg .ly-switch input:checked + .track .knob { transform: translateX(16px); }
+.mt-lydlg .ly-switch input:focus-visible + .track { box-shadow: 0 0 0 2px rgba(139, 92, 246, .45); }
+.mt-lydlg .ly-switch:hover .track { filter: brightness(1.08); }
+/* 数字人设置里的「初始视频」：文件名一行放不下就省略，右边两颗小按钮永远是完整的 */
+.mt-lydlg .ly-file {
+  flex: 1 1 auto; min-width: 0; color: var(--text-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mt-lydlg .ly-file.none { color: var(--muted); }
+
+/* ───────── 图像幻灯片设置 ─────────
+ * 2026-12-03 用户按截图重做：顶部两个按钮 + 循环播放开关，下面是一张表格。
+ * 版式与表格样式都写在 MtSlideDialog.vue 的 scoped style 里（只这一个使用点），
+ * 这里不再保留老版「图片网格 + 右侧竖排按钮」的规则。 */
+/* 空幻灯片的占位（画布上还没加图时） */
+.mt-layer-empty {
+  display: grid; place-items: center; height: 100%; padding: 8px;
+  color: var(--muted); font-size: 11.5px; line-height: 1.6; text-align: center;
+}
+
+/* 图像幻灯片两层叠着：新图（.mt-slide-anim）在上面播转场，上一张（.mt-slide-base）垫在下面不动，
+   这样淡入淡出是「两张叠化」，不会出现新图挂上来、旧图当场消失的那一下闪 */
+.mt-layer img.mt-slide-anim { position: relative; z-index: 2; }
+.mt-layer img.mt-slide-base { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; }
+/* 换页转场：只在换图那一刻播一次，不加 fill-mode，播完交回 img 自己的样式 */
+.mt-layer img.mt-slide-slide { animation: mt-slide-slide .5s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-zoom { animation: mt-slide-zoom .5s cubic-bezier(.2, .8, .3, 1); }
+/* 幻灯片换页的转场直接复用素材入场那套 mt-tr-* 关键帧（见上面「入场转场」段）：
+   动画挂在「新图」.mt-slide-anim 上，时长由行内的 animationDuration 覆盖。 */
+.mt-layer img.mt-slide-anim.mt-tr-fade { animation: mt-tr-fade .55s ease; }
+.mt-layer img.mt-slide-anim.mt-tr-zoomin { animation: mt-tr-zoomin .55s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-zoomout { animation: mt-tr-zoomout .55s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-left { animation: mt-tr-left .5s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-right { animation: mt-tr-right .5s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-up { animation: mt-tr-up .5s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-down { animation: mt-tr-down .5s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-corner { animation: mt-tr-corner .52s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-spin { animation: mt-tr-spin .6s ease; }
+.mt-layer img.mt-slide-anim.mt-tr-spinin { animation: mt-tr-spinin .62s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-flipx { animation: mt-tr-flipx .62s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-flipy { animation: mt-tr-flipy .62s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-bounce { animation: mt-tr-bounce .62s cubic-bezier(.2, .8, .3, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-drop { animation: mt-tr-drop .6s cubic-bezier(.45, 0, .7, 1); }
+.mt-layer img.mt-slide-anim.mt-tr-swing { animation: mt-tr-swing .62s ease-out; transform-origin: 50% 0; }
+.mt-layer img.mt-slide-anim.mt-tr-blur { animation: mt-tr-blur .6s ease; }
+.mt-layer img.mt-slide-anim.mt-tr-gray { animation: mt-tr-gray .62s ease; }
+.mt-layer img.mt-slide-anim.mt-tr-flash { animation: mt-tr-flash .55s ease-out; }
+@keyframes mt-slide-slide { from { transform: translate3d(18%, 0, 0); opacity: 0; } }
+@keyframes mt-slide-zoom { from { transform: scale(1.06); opacity: 0; } }
+
+
+
+
+
+/* 数字人素材（2026-12 用户：「添加素材弹窗，增加一个数字人」）：
+   画布上这一层显示 /wall?preview=1&only=dh 的预览页（iframe），像素就交给那个页面自己画。 */
+.mt-layer-avatar {
+  width: 100%; height: 100%; display: block; border: 0;
+  background: transparent; pointer-events: none;
+}
+
+/* 多路同屏（2026-12 用户：「增加一个启用的数字人列表，列表也是复选，能通过多个数字人通道播放」）：
+   勾了几家就把这一层切成几格，每格一个 /wall?only=dh&provider=… 的 iframe，各自连一家服务。
+   列数用 auto-fit + 最小 120px 让 2/3/4 路都能铺满；一路时走上面 .mt-layer-avatar 的老规则。 */
+.mt-layer-avatar-grid {
+  width: 100%; height: 100%; display: grid; gap: 0;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-auto-rows: 1fr; pointer-events: none; overflow: hidden;
+}
+.mt-layer-avatar-cell {
+  width: 100%; height: 100%; display: block; border: 0; min-width: 0; min-height: 0;
+  background: transparent; pointer-events: none;
+}
+
+/* 数字人「连接中」占位（2026-12 用户：「直播间添加数字人，要等几秒才显示」）：
+   LiveTalking 一条 WebRTC 连接就是一个会话，建会话要预热模型 2~3 秒；这段时间那个框是空的，
+   看着像素材没加上。这里写一句人话，预览页一连上（dh-preview-ready）就撤掉。
+   不挡鼠标（pointer-events:none），不加背景色——画布底下是场景画面，盖一层反而脏。 */
+.mt-layer-dh-wait {
+  position: absolute; inset: 0; z-index: 3;
+  display: grid; place-items: center; padding: 6px;
+  font-size: 11.5px; line-height: 1.6; text-align: center; color: var(--muted);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
+  /* 取景 iframe 还没加载出画面时，iframe 的空白文档默认是白的——先垫一层深色，
+     别让「数字人连接中」变成一块刺眼的白屏（2026-12-23 用户：直播间数字人白屏）。 */
+  background: rgba(11, 15, 20, .72);
+  pointer-events: none; overflow: hidden;
+}

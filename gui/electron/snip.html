@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>选择屏幕区域</title>
+<style>
+  /* 区域选择层（2026-12 用户：「截取完成后…仅留下 重新截取 / 取消 / 完成，并且这三个要是图标」）。
+     窗口全透明：主播看到的就是真实桌面，框哪儿就实时抓哪儿；工具条只有三颗图标按钮。 */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  body { cursor: crosshair; user-select: none; -webkit-user-select: none; font: 12px/1.5 "Microsoft YaHei", system-ui, sans-serif; }
+  #mask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .35); pointer-events: none; }
+  #sel { position: fixed; display: none; box-sizing: border-box; border: 1px solid #ff3b6b; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .45); pointer-events: none; }
+  #size {
+    position: absolute; left: -1px; top: -24px; padding: 2px 8px; border-radius: 4px;
+    background: rgba(20, 20, 22, .92); color: #fff; font-size: 11.5px; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  #sel.near-top #size { top: 4px; left: 4px; }
+  #sel.has-bar #size { display: none; }
+  #sel .h {
+    position: absolute; display: none; width: 7px; height: 7px; border-radius: 2px;
+    background: #fff; border: 1px solid #ff3b6b; transform: translate(-50%, -50%);
+  }
+  #sel.ready .h { display: block; }
+  #sel .h.nw { left: 0; top: 0; }
+  #sel .h.n { left: 50%; top: 0; }
+  #sel .h.ne { left: 100%; top: 0; }
+  #sel .h.e { left: 100%; top: 50%; }
+  #sel .h.se { left: 100%; top: 100%; }
+  #sel .h.s { left: 50%; top: 100%; }
+  #sel .h.sw { left: 0; top: 100%; }
+  #sel .h.w { left: 0; top: 50%; }
+  #bar {
+    position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px;
+    padding: 4px 6px; border-radius: 9px; background: rgba(24, 24, 27, .97);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .45); cursor: default;
+  }
+  #bar[hidden] { display: none; }
+  #bar-size { padding: 0 8px 0 4px; color: #c9c9cf; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #bar .sep { width: 1px; height: 20px; margin: 0 3px; background: rgba(255, 255, 255, .16); }
+  #bar button {
+    display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px;
+    padding: 0; border: 0; border-radius: 6px; background: transparent; color: #f2f2f2; cursor: pointer;
+  }
+  #bar button:hover { background: rgba(255, 255, 255, .13); }
+  #bar button.done { background: #ff3b6b; color: #fff; }
+  #bar button.done:hover { background: #ff5179; }
+  #bar svg { width: 19px; height: 19px; display: block; }
+  #hint {
+    position: fixed; left: 50%; top: 18px; transform: translateX(-50%);
+    padding: 7px 14px; border-radius: 999px; background: rgba(20, 20, 22, .9); color: #f2f2f2;
+    font-size: 12.5px; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+    transition: opacity .15s ease;
+  }
+  #hint b { color: #ff6b8f; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div id="mask"></div>
+  <div id="sel">
+    <span id="size"></span>
+    <i class="h nw"></i><i class="h n"></i><i class="h ne"></i><i class="h e"></i>
+    <i class="h se"></i><i class="h s"></i><i class="h sw"></i><i class="h w"></i>
+  </div>
+  <div id="bar" hidden>
+    <span id="bar-size">—</span>
+    <span class="sep"></span>
+    <button type="button" data-act="retake" title="重新截取（清掉选区重框）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3v13a2 2 0 0 0 2 2h13"/><path d="M3 6h13a2 2 0 0 1 2 2v13"/></svg></button>
+    <button type="button" data-act="cancel" title="取消，不加到画面（Esc）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button type="button" data-act="add" class="done" title="完成，把这块屏幕实时加到画面（Enter）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
+  </div>
+  <div id="hint">按住鼠标左键框选要<b>实时显示</b>的屏幕区域 · 双击整屏 · Esc 取消</div>
+  <script>
+  (function () {
+    'use strict';
+    var api = (window.electronAPI && window.electronAPI.snip) || null;
+    var mask = document.getElementById('mask');
+    var sel = document.getElementById('sel');
+    var sizeEl = document.getElementById('size');
+    var bar = document.getElementById('bar');
+    var barSize = document.getElementById('bar-size');
+    var hint = document.getElementById('hint');
+
+    var rect = null;
+    var drag = null;
+    var adjust = null;
+    var phase = 'idle';
+    var done = false;
+
+    function vw() { return Math.max(1, Number(window.innerWidth) || 0); }
+    function vh() { return Math.max(1, Number(window.innerHeight) || 0); }
+
+    function draw() {
+      if (!rect) {
+        sel.style.display = 'none';
+        mask.style.display = 'block';
+        return;
+      }
+      mask.style.display = 'none';
+      sel.style.display = 'block';
+      sel.style.left = rect.x + 'px';
+      sel.style.top = rect.y + 'px';
+      sel.style.width = rect.w + 'px';
+      sel.style.height = rect.h + 'px';
+      if (rect.y < 26) sel.classList.add('near-top');
+      else sel.classList.remove('near-top');
+      sel.classList.toggle('ready', phase === 'ready' || phase === 'adjusting');
+      sizeEl.textContent = Math.max(0, Math.round(rect.w)) + ' × ' + Math.max(0, Math.round(rect.h));
+    }
+
+    function placeBar() {
+      if (!rect) { hideBar(); return; }
+      bar.hidden = false;
+      barSize.textContent = Math.max(0, Math.round(rect.w)) + ' × ' + Math.max(0, Math.round(rect.h));
+      sel.classList.add('has-bar');
+      var bh = bar.offsetHeight || 40;
+      var bw = bar.offsetWidth || 260;
+      var gap = 10;
+      var top = rect.y + rect.h + gap;
+      if (top + bh > vh() - 8) {
+        var above = rect.y - bh - gap;
+        top = above >= 8 ? above : Math.max(8, vh() - bh - 8);
+      }
+      var left = Math.max(8, Math.min(vw() - bw - 8, rect.x));
+      bar.style.left = Math.max(0, left) + 'px';
+      bar.style.top = Math.max(0, top) + 'px';
+    }
+
+    function hideBar() {
+      bar.hidden = true;
+      sel.classList.remove('has-bar');
+      if (hint) hint.style.opacity = '1';
+    }
+
+    var CURSORS = {
+      nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize',
+      n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', move: 'move',
+    };
+
+    function hitTest(p) {
+      if (!rect || !p) return '';
+      var e = 7;
+      var L = Math.abs(p.x - rect.x) <= e;
+      var R = Math.abs(p.x - (rect.x + rect.w)) <= e;
+      var T = Math.abs(p.y - rect.y) <= e;
+      var B = Math.abs(p.y - (rect.y + rect.h)) <= e;
+      if (p.x < rect.x - e || p.x > rect.x + rect.w + e || p.y < rect.y - e || p.y > rect.y + rect.h + e) return '';
+      if (L && T) return 'nw';
+      if (R && T) return 'ne';
+      if (L && B) return 'sw';
+      if (R && B) return 'se';
+      if (T) return 'n';
+      if (B) return 's';
+      if (L) return 'w';
+      if (R) return 'e';
+      if (p.x > rect.x && p.x < rect.x + rect.w && p.y > rect.y && p.y < rect.y + rect.h) return 'move';
+      return '';
+    }
+
+    function pointOf(ev) {
+      var x = Number(ev && ev.clientX) || 0;
+      var y = Number(ev && ev.clientY) || 0;
+      return { x: Math.max(0, Math.min(vw(), x)), y: Math.max(0, Math.min(vh(), y)) };
+    }
+
+    function setRect(a, b) {
+      rect = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+      draw();
+    }
+
+    function startSelect(ev) {
+      adjust = null;
+      rect = null;
+      drag = pointOf(ev);
+      phase = 'selecting';
+      hideBar();
+      setRect(drag, drag);
+      hint.style.opacity = '0';
+    }
+
+    function finish() {
+      if (!rect || done || rect.w < 6 || rect.h < 6) return;
+      done = true;
+      if (api && api.confirm) {
+        api.confirm({
+          x: Math.round(rect.x), y: Math.round(rect.y),
+          width: Math.max(1, Math.round(rect.w)), height: Math.max(1, Math.round(rect.h)),
+        });
+      }
+    }
+
+    function cancel() {
+      if (done) return;
+      done = true;
+      if (api && api.cancel) api.cancel();
+    }
+
+    function resetAll() {
+      rect = null;
+      drag = null;
+      adjust = null;
+      phase = 'idle';
+      hideBar();
+      draw();
+    }
+
+    if (bar) {
+      bar.addEventListener('pointerdown', function (ev) { if (ev.stopPropagation) ev.stopPropagation(); });
+      bar.addEventListener('dblclick', function (ev) { if (ev.stopPropagation) ev.stopPropagation(); });
+      bar.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('button[data-act]') : null;
+        if (!btn) return;
+        if (ev.preventDefault) ev.preventDefault();
+        var act = btn.getAttribute('data-act');
+        if (act === 'add') { finish(); return; }
+        if (act === 'cancel') { cancel(); return; }
+        if (act === 'retake') { resetAll(); return; }
+      });
+    }
+
+    function inBar(target) {
+      return !!(bar && target && bar.contains && bar.contains(target));
+    }
+
+    document.addEventListener('pointerdown', function (ev) {
+      if (done || !ev || ev.button !== 0) return;
+      if (inBar(ev.target)) return;
+      if (ev.preventDefault) ev.preventDefault();
+      if (rect) {
+        var hit = hitTest(pointOf(ev));
+        if (hit) {
+          adjust = { mode: hit, start: pointOf(ev), rect0: { x: rect.x, y: rect.y, w: rect.w, h: rect.h } };
+          phase = 'adjusting';
+          hint.style.opacity = '0';
+          draw();
+          return;
+        }
+      }
+      startSelect(ev);
+    });
+
+    document.addEventListener('pointermove', function (ev) {
+      if (done) return;
+      if (phase === 'adjusting' && adjust) {
+        var q = pointOf(ev);
+        var dx = q.x - adjust.start.x;
+        var dy = q.y - adjust.start.y;
+        var r = { x: adjust.rect0.x, y: adjust.rect0.y, w: adjust.rect0.w, h: adjust.rect0.h };
+        var m = adjust.mode;
+        var MIN = 20;
+        if (m === 'move') {
+          r.x = Math.max(0, Math.min(vw() - r.w, r.x + dx));
+          r.y = Math.max(0, Math.min(vh() - r.h, r.y + dy));
+        } else {
+          var hasN = m === 'n' || m === 'nw' || m === 'ne';
+          var hasS = m === 's' || m === 'sw' || m === 'se';
+          var hasW = m === 'w' || m === 'nw' || m === 'sw';
+          var hasE = m === 'e' || m === 'ne' || m === 'se';
+          if (hasW) {
+            var nx = Math.max(0, Math.min(r.x + r.w - MIN, r.x + dx));
+            r.w += r.x - nx;
+            r.x = nx;
+          }
+          if (hasE) r.w = Math.max(MIN, Math.min(vw() - r.x, r.w + dx));
+          if (hasN) {
+            var ny = Math.max(0, Math.min(r.y + r.h - MIN, r.y + dy));
+            r.h += r.y - ny;
+            r.y = ny;
+          }
+          if (hasS) r.h = Math.max(MIN, Math.min(vh() - r.y, r.h + dy));
+        }
+        rect = r;
+        draw();
+        placeBar();
+        return;
+      }
+      if (phase === 'selecting' && drag) { setRect(drag, pointOf(ev)); return; }
+      if (rect) {
+        var h = hitTest(pointOf(ev));
+        document.body.style.cursor = h ? (CURSORS[h] || 'crosshair') : 'crosshair';
+      }
+    });
+
+    document.addEventListener('pointerup', function (ev) {
+      if (done) return;
+      if (phase === 'adjusting' && adjust) {
+        adjust = null;
+        phase = 'ready';
+        draw();
+        placeBar();
+        return;
+      }
+      if (phase !== 'selecting' || !drag) return;
+      var a = drag;
+      drag = null;
+      setRect(a, pointOf(ev));
+      if (!rect || rect.w < 6 || rect.h < 6) {
+        rect = null;
+        phase = 'idle';
+        draw();
+        hint.style.opacity = '1';
+        return;
+      }
+      phase = 'ready';
+      draw();
+      placeBar();
+    });
+
+    document.addEventListener('dblclick', function (ev) {
+      if (done || inBar(ev && ev.target)) return;
+      if (ev && ev.preventDefault) ev.preventDefault();
+      rect = { x: 0, y: 0, w: vw(), h: vh() };
+      phase = 'ready';
+      draw();
+      placeBar();
+      hint.style.opacity = '0';
+    });
+
+    document.addEventListener('contextmenu', function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      cancel();
+    });
+
+    document.addEventListener('keydown', function (ev) {
+      if (!ev) return;
+      if (ev.key === 'Escape' || ev.key === 'Esc') {
+        if (ev.preventDefault) ev.preventDefault();
+        if (adjust) { adjust = null; phase = 'ready'; draw(); return; }
+        cancel();
+        return;
+      }
+      if (ev.key === 'Enter' && phase === 'ready') {
+        if (ev.preventDefault) ev.preventDefault();
+        finish();
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

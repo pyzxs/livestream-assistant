@@ -1,0 +1,382 @@
+/* ───────── 页面骨架：顶部工具条 + 每个 tab 单列铺满 ───────── */
+/* 三个 tab 和右侧状态收进一条工具条，比原来「seg + 长提示 + 徽标」散着排更像一个工作台 */
+.ls-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); box-shadow: var(--shadow-1);
+}
+/* 每个 tab 里从上到下铺满整页宽（示例对话四列对齐、商品行不挤） */
+.ls-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* 2026-12 用户：「商品设置在人设和提示词卡片右侧，同一行」——主播设置这一支左右两列：
+   左列 = 人设与提示词 + 示例对话，右列 = 商品设置（全局设置 + 本场商品）。
+   任何窗口宽度都保持两列；放不下时由 .tab-body 横向滚动，不再折成上下（同全站规则）。 */
+.ls-host-cols {
+  /* 2026-12 用户：「商品设置宽度要小，左侧人设和提示词宽度要宽一些」+「窗口缩小后也要与人设和提示词同一行」
+     —— 左列（人设+示例）1.5 份、右列（商品设置）1 份；窗口再小也不折成上下，只收窄列宽：
+        左最低 440、右最低 360，再放不下由 .tab-body 横向滚动。 */
+  display: grid; grid-template-columns: minmax(440px, 1.5fr) minmax(360px, 1fr);
+  gap: 12px; align-items: start; min-width: 0;
+}
+.ls-host-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ls-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; }
+
+/* ───────── 页面高度 ─────────
+ * 各 tab 默认锁在 .tab-body 的可视高度里（.ls-page height:100%，历史原因：回复/礼物两页要铺满）。
+ * 2026-12 商品设置并进主播设置后，主播设置这一支内容超过一屏，改为 height:auto 由 .tab-body 整页滚；
+ * 人设卡不再靠 flex 撑满屏幕；三段提示词改成三颗 tab 切换，文本框在 .ls-prompt-pane 里固定 280px 高。 */
+.ls-page { height: 100%; }
+/* 2026-12 商品设置并进主播设置后，主播设置这一支内容超过一屏：
+   页面不再锁 100% 高度、整页交给 .tab-body 滚（回复设置 / 礼物管理仍按 height:100% 铺边）。 */
+.ls-page.ls-tab-host { height: auto; }
+.ls-page.ls-tab-host > .ls-stack { flex: none; }
+.ls-page > .ls-stack { flex: 1 1 auto; min-height: 0; }
+.ls-panel > .panel-title { margin-bottom: 0; }
+/* ───────── 表单字段：标签左、字数右，永远一行 ───────── */
+/* 原来 .fld-head 没有样式，短字段（196px）里「标签 + 说明」会折成两行、底边参差 */
+.fld-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.fld-head > .lbl {
+  min-width: 0; font-size: 12px; font-weight: 500; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fld-head > .cnt {
+  flex: none; font-size: 11px; color: var(--muted);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.fld-head > .cnt.req { color: var(--warn); }
+
+.ls-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+
+/* ───────── 三段提示词：三颗 tab 切换，点哪颗只显示哪段文本框（2026-12 用户要求） ───────── */
+/* 不用全局 .seg：页面级的页签测试按 .page.active .seg button 取「主播设置 / 回复设置 / 礼物管理」，
+   嵌一个 .seg 会把提示词 tab 混进去。样式照它抄一份，但类名独立（.ls-prompt-tabs）。 */
+/* 2026-12 用户：「左侧 tab」——三颗 tab 竖排在左边（每颗带自己的字数），右边一次只显示一个文本框。
+   任意窗口宽度都保持左右两列；左边固定 190px，右边吃满剩余宽度。 */
+.ls-prompt-wrap {
+  display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px;
+  align-items: start; min-width: 0;
+}
+.ls-prompt-tabs {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: 4px; border-radius: var(--radius-sm);
+  background: var(--surface-2); border: 1px solid var(--border);
+}
+.ls-prompt-tabs > button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  padding: 8px 10px; border-radius: 4px; font-size: 12px; font-weight: 500;
+  text-align: left; line-height: 1.35; transition: all var(--dur) var(--ease);
+}
+.ls-prompt-tabs > button:hover { color: var(--text); }
+.ls-prompt-tabs > button.active { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow-1); }
+.ls-prompt-tab-label { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.ls-prompt-tab-count { flex: none; font-size: 10.5px; font-weight: 400; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ls-prompt-tabs > button.active .ls-prompt-tab-count { color: var(--accent); opacity: .78; }
+.ls-prompt-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ls-prompt-pane { gap: 6px; }
+.ls-prompt-pane textarea { width: 100%; height: clamp(220px, 34vh, 360px); min-height: 200px; resize: vertical; }
+.ls-prompt-pane .ls-tip { font-size: 11px; }
+
+/* 说明文字改成「左侧竖线」的提示条，和可编辑区域拉开层次 */
+.ls-tip {
+  font-size: 11.5px; color: var(--muted); line-height: 1.6;
+  padding-left: 9px; border-left: 2px solid var(--border-strong);
+}
+
+/* 预设：虚线小方框，避免和下面的 textarea 混成一片 */
+.ls-presets {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.ls-presets-label { flex: none; font-size: 11.5px; color: var(--muted); }
+.ls-presets-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+
+/* ───────── 示例对话：问 / 答 对齐成两列 ───────── */
+.ls-ex-head, .ls-ex-row {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) 14px minmax(0, 1fr) 52px;
+  gap: 8px; align-items: center;
+}
+.ls-ex-head { margin-top: 12px; font-size: 11px; color: var(--muted); }
+.ls-ex-head > span:nth-child(2) { padding-left: 2px; }
+.ls-ex-head > span:nth-child(4) { padding-left: 2px; }
+.ls-ex-row { margin-top: 6px; }
+.ls-ex-no { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: right; }
+.ls-ex-arrow { font-size: 12px; color: var(--muted); text-align: center; }
+.ls-ex-row input { height: 32px; }
+
+/* ───────── 商品：一张卡片装「参数行 + 总闸行」/ 行操作 ───────── */
+/* 两件事（放多少 / 开不开）本来就一起看，收进同一张卡：上半截参数、下半截总闸，
+   中间一条细线。外层只留这一个壳，行内不再各带边框，免得两层框套两层框 */
+/* 壳交给全局 .panel（白底 + 一圈边框 + 投影 + 标题竖条），这里只调内边距。
+ * 2026-12 用户：卡片高度加大（标题改为「全局设置」）——定一个 min-height，两行用 flex 均分多出来的高度，
+ * 内容各自垂直居中，窗口再窄时仍按内容撑开。 */
+.ls-cfg-card {
+  display: flex; flex-direction: column; gap: 6px;
+  min-height: 176px; padding: 15px 16px 13px;
+}
+.ls-cfg-card > .panel-title { margin-bottom: 0; flex: none; }
+.ls-scope-all {
+  display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap;
+  padding: 5px 0 2px; border-top: 1px solid var(--border);
+}
+.ls-scope-all label.switch b { font-weight: 600; }
+.ls-gate-state { font-size: 11.5px; color: var(--muted); }
+
+.ls-scope-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+
+.prod-ops { display: flex; align-items: center; gap: 4px; flex: none; width: 112px; justify-content: flex-end; }
+.prod-ops .btn.small.icon { width: 24px; padding: 2px 0; justify-content: center; }
+/* 删除图标跟其它两个同一尺寸，但悬停时红一下，别和上移下移混成一件 */
+.prod-ops .btn.small.icon.danger { color: var(--muted); }
+.prod-ops .btn.small.icon.danger:hover { color: var(--err); border-color: var(--err); }
+
+/* ───────── 商品编辑区：按「基本信息 / 价格库存 / 卖点问答 / 备注」分组 ───────── */
+/* 每段用自己的列模板：字段宽窄是固定的，不看栏宽脸色。原来统一写
+   `auto-fit minmax(150px, 1fr)`，列数随窗口从 4 列跳到 5 列，一段里最后剩下的那个字段
+   被 1fr 拉满整行，段与段之间也对不齐——这就是「布局不合理」的根。 */
+/* 2026-12 用户：「新增和编辑商品弹窗界面要更紧凑一些」——段间距 / 字段间距 / 字号一起收紧 */
+.ls-form-sec { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+.ls-form-sec:first-of-type { margin-top: 0; }
+/* 段与段之间拉一条细线：四段一口气填下来才有结构，不然只是一堆长得一样的框叠着 */
+.ls-form-sec + .ls-form-sec { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border); }
+.ls-form-title {
+  display: flex; align-items: baseline; gap: 6px;
+  font-size: 11.5px; font-weight: 600; color: var(--text-dim);
+}
+.ls-form-note { font-size: 10.5px; font-weight: 400; color: var(--muted); }
+/* 基本信息两列：商品名 / 别名一行，链接号 / 售卖状态一行，四格一样宽 */
+.ls-fg { display: grid; gap: 6px 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 价格与库存三列：售价 / 日常价 / 库存说法一行，规格 + 优惠（跨两格）一行，五个字段排满、不留孤儿 */
+.ls-fg-price { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ls-fg-price > .field.promo-field { grid-column: span 2; }
+/* 卖点 / 常见问题并排两列、两块文本框等高；备注单独一段、整宽 */
+.ls-fg-duo > .field > textarea { height: 96px; min-height: 96px; }
+/* 商品图 / 视频：两个等宽槽位，缩略图/播放器固定高度，表单不会被素材撑长 */
+.ls-fg-media { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ls-media-slot {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  height: 96px; min-height: 96px; overflow: hidden;
+  border: 1px dashed var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.ls-media-slot:hover, .ls-media-slot:focus-visible { border-color: var(--accent); background: var(--accent-weak); }
+.ls-media-slot.has { border-style: solid; }
+.ls-media-slot.busy { pointer-events: none; opacity: .65; }
+.ls-media-slot img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ls-media-slot video { width: 100%; max-height: 100%; background: #000; }
+.ls-media-empty { font-size: 11.5px; color: var(--muted); }
+/* 有素材时右上角的「点击更换」：视频要能点播放，所以只让这块小标签接上传 */
+.ls-media-hint {
+  position: absolute; top: 6px; right: 6px;
+  padding: 1px 6px; border-radius: 4px;
+  background: rgba(0, 0, 0, .55); color: #fff;
+  font-size: 10.5px; line-height: 16px;
+  pointer-events: none;
+}
+.ls-media-hint.is-btn { pointer-events: auto; cursor: pointer; }
+.ls-media-remove {
+  align-self: flex-start; padding: 0; border: 0; background: none;
+  color: var(--muted); font-size: 11px; cursor: pointer;
+}
+.ls-media-remove:hover { color: var(--err); text-decoration: underline; }
+
+
+/* 商品列表：一行一件；「在售」关掉的整行压暗（还能点开编辑，不是禁用） */
+.prod-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.prod-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
+}
+.prod-row.off { opacity: .55; }
+.prod-row.editing { box-shadow: var(--ring); }
+.prod-order { min-width: 16px; font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: right; }
+/* 三列：描述（序号 + 名称/元信息）/ 状态（在售开关）/ 操作（上移 下移 删除）
+   列宽写死，表头和数据行才对得齐；描述列吃剩下所有宽度 */
+.prod-head {
+  display: flex; align-items: center; gap: 8px; padding: 8px 9px 4px;
+  font-size: 11px; color: var(--muted);
+}
+.prod-head .c-thumb { flex: none; width: 56px; }
+.prod-head .c-desc { flex: 1 1 auto; min-width: 0; }
+.prod-head .c-state { flex: none; width: 56px; text-align: center; }
+.prod-head .c-ops { flex: none; width: 112px; text-align: right; }
+/* 主图列：56px 方图；有图显示图，没图有视频显示视频的首帧（#t=0.1 让 Chrome 真的把那一帧画出来），都没有写「无图」 */
+.prod-thumb {
+  flex: none; width: 56px; height: 56px; overflow: hidden; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
+}
+.prod-thumb img, .prod-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.prod-thumb video { background: #000; }
+.prod-thumb-empty { font-size: 10.5px; color: var(--muted); }
+.prod-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; cursor: pointer; }
+.prod-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.prod-state { flex: none; width: 56px; display: flex; align-items: center; justify-content: center; }
+.prod-name { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prod-meta { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prod-row label.switch { gap: 0; }
+/* 行高只有 32px，开关比全局小一号才不撑破行 */
+.prod-row label.switch .track { width: 30px; height: 17px; }
+.prod-row label.switch .track::after { width: 11px; height: 11px; top: 2px; left: 2px; }
+.prod-row label.switch input:checked + .track::after { transform: translateX(13px); }
+.prod-row .btn.small { padding: 2px 7px; }
+
+/* ───────── 2026-12 用户：新增 / 编辑商品改成弹窗，列表单独占右列 ─────────
+   右列不再跟表单并排；商品列表拿满右列宽度，商品多时列表最多长到 520px、其余自己滚。 */
+.prod-list { max-height: clamp(220px, 46vh, 520px); overflow: auto; }
+/* 新增 / 编辑商品弹窗：表单沿用原来的五段布局，弹窗正文自己滚 */
+/* 2026-12 用户：「新增和编辑商品弹窗界面要更紧凑一些」——弹窗窄到 720，头 / 体 / 脚的内边距都收一点 */
+.ls-prod-dialog { width: min(720px, calc(100vw - 48px)); }
+.ls-prod-dialog .modal-head { padding: 9px 14px; font-size: 13px; }
+.ls-prod-dialog .modal-body { min-height: 0; gap: 0; padding: 10px 14px 12px; }
+.ls-prod-dialog .modal-foot { align-items: center; padding: 8px 14px; }
+.ls-prod-dialog .field { gap: 3px; }
+.ls-prod-dialog .field > input,
+.ls-prod-dialog .field > select { height: 28px; }
+/* 备注那段单独一块，文本框也压矮一点 */
+.ls-prod-dialog .ls-form-sec:last-child > .field > textarea { height: 60px; min-height: 60px; }
+
+/* 2026-12 商品设置并入主播设置后，在商品段落前加一个分组标题（和面板标题同一个强调竖条） */
+.ls-prod-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 6px; padding: 0 2px; }
+.ls-prod-head-title { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.ls-prod-head-title::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--accent); flex: none; }
+.ls-prod-left { display: flex; flex-direction: column; min-height: 0; }
+.ls-form-cur {
+  margin-left: 8px; max-width: 240px;
+  font-size: 12px; font-weight: 400; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 标题右侧的说明：比正文轻一号，别和徽标抢位置 */
+.ls-dlg-hint { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+
+/* 左栏加宽后商品名和价格能并排：只在真的挤不下时才折行（「↑ / ↓」掉第二行） */
+.ls-prod-left .prod-row { flex-wrap: wrap; }
+.ls-prod-left .prod-main { flex: 1 1 120px; }
+
+
+/* 卡片上半截：商品段字数上限 / 最多带几件 / 兜底话术，一行放完（壳由 .ls-cfg-card 提供） */
+.ls-cfg-row {
+  display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;
+  padding: 3px 0 4px;
+}
+.ls-cfg-row .cfg-sep { width: 1px; height: 16px; background: var(--border-strong); flex: none; }
+.ls-cfg-row .ic { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* 2026-12 用户：兜底话术另起一行（占满整行，不再和两个数字框挤在同一行被截断） */
+.ls-cfg-row .ls-fallback-field { flex: 1 1 100%; }
+.ls-cfg-row .ic > span { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.ls-cfg-row input[type="number"] { width: 72px; height: 26px; padding: 0 6px; }
+/* 兜底话术是一句话（用户要求单行），跟两个数字框同高，整行只有 26px 高 */
+.ls-cfg-row input.grow {
+  flex: 1 1 260px; min-width: 160px; max-width: 360px; height: 26px; padding: 0 8px; font-size: 12px;
+}
+/* 2026-12 用户：「兜底话术，文本输入框要控制长度」——最多 100 字，右侧显示 x/100 */
+.ls-cfg-row .ic > .ls-cfg-count { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
+/* 2026-12 用户：卡片加高后，参数行 / 总闸行平分多出来的高度、内容垂直居中。
+   放在基础规则之后，避免测试里「第一条 .ls-scope-all / .ls-cfg-row 规则」取到的不是主体规则 */
+.ls-cfg-card > .ls-cfg-row,
+.ls-cfg-card > .ls-scope-all { flex: 1 1 auto; align-items: center; }
+
+/* 售卖状态：新增和编辑表单里都要一眼看到这件到底在不在卖。
+   它不是输入框，但高度（28px，跟紧凑弹窗里的输入框一致）、边框都跟输入框对齐 —— 开关才不会孤零零挂在标签下面、
+   上下边比旁边那一格短一截。 */
+.ls-sale {
+  height: 28px; padding: 0 8px; gap: 6px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+}
+.ls-sale:hover { border-color: var(--border-strong); }
+.ls-sale.on { border-color: var(--accent-line); background: var(--accent-weak); }
+.ls-sale > span:last-child { font-size: 12px; color: var(--text-dim); }
+.ls-sale.on > span:last-child { color: var(--ok, #2e9e6b); }
+
+/* 生效范围：总闸关闭时压暗，提示「勾了也不进提示词」 */
+.panel-section.dimmed { opacity: .6; }
+
+/* 最终提示词：一整段纯文本，放在弹窗里；弹窗高度有限，正文区域自己出滚动条 */
+.preview {
+  margin-top: 8px; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.75;
+  color: var(--text-dim); white-space: pre-wrap; word-break: break-word;
+  max-height: 340px; overflow: auto;
+}
+.ls-final-dialog { width: min(760px, 100%); }
+.ls-final-dialog .modal-body { min-height: 0; }
+.ls-final-dialog .ls-final-prompt { margin-top: 0; max-height: 340px; overflow: auto; }
+.preview-notes { margin-top: 0; }
+
+/* 嵌进来的 AiView 整页 */
+/* tab 上的小计数：不抢主标签的视觉重量 */
+.ls-tab-badge {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 8px;
+  background: rgba(43, 125, 233, 0.12);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.ls-embed { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+/* ── 回复设置：三栏版式（2026-12 用户手绘草图）──────────────────────────
+ *   左 300px：回复策略（整列最高，跨三行）
+ *   中 自适应：过滤规则 / 插播文本（随机插播列表）/ 关键词回复
+ *   右 300px：插播（随机插播）/ 播报间隔
+ *
+ * 做法：AiView 与 BcSettings 都是整页组件，根 .page 和它们原来的 .reply-cols / .bc-cols
+ * 一律 display:contents 拆平，卡片（.card-* / #bc-keyword）直接成为这里的网格项。
+ * 这样不用把两个组件的 DOM 搬来搬去，卡片仍各自管自己的逻辑。 */
+.rs-page { gap: 6px; }
+.rs-grid {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.rs-grid :deep(.page),
+.rs-grid :deep(.reply-cols),
+.rs-grid :deep(.reply-cols > .col),
+.rs-grid :deep(.bc-cols) {
+  display: contents;
+}
+/* 保存条横跨整页最上面一行（AiView 自带的那条：自动保存 + 商品徽标 + 立即保存） */
+.rs-grid :deep(.save-bar) {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin: 0;
+}
+/* 两栏（2026-11-27 用户要求把「随机插播 / 播报间隔」从右边挪到左侧）：
+ *   左 300px 纵向栈 = 回复策略 → 随机插播 → 播报间隔（开播前要拧的「节奏」）
+ *   右 自适应     = 过滤规则 / 随机插播列表 / 关键词回复（这场要念的「内容」）
+ * 这样眼睛不用在三个列之间来回扫：节奏永远在左手边，内容在右边。 */
+.rs-grid :deep(.card-strategy) { grid-column: 1; grid-row: 2; }
+/* 2026-11-29：BcSettings 现在只产出一列（过滤规则 / 播报内容 / 关键词回复都在这一列里），
+ * 所以让它接在「回复策略」右边——否则它会掉进左边那 300px 的窄格里。
+ * 2026-12 用户「最下面有很多空白」：左栏现在只剩「回复策略」一张卡，bc 列再跨两行
+ * 会在下面多出一条 374px 的空行（页面 1310 → 926 就是这一条），所以只占第 2 行。 */
+.rs-grid :deep(.bc-cols > .col) {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: auto;
+}
+/* 窄窗只把左栏收窄一点，仍是两栏（2026-12 不再并成一栏） */
+@media (max-width: 1200px) {
+  .rs-grid { grid-template-columns: 280px minmax(0, 1fr); }
+}
+
+/* 2026-12 用户：窗口变小时两列仍保持同一行（不再折成上下）；列宽由 .ls-host-cols 的 minmax 收窄，
+   真放不下才由 .tab-body 横向滚动。 */
+
+/* 嵌进来的两个整页组件：说明 / 小字统一一档，别一会儿 11.5 一会儿 13 */
+.rs-page :deep(.hint) { font-size: 11px; line-height: 1.55; }
+.rs-page :deep(.sub) { font-size: 10.5px; }
+.rs-page :deep(.panel) { gap: 6px; }

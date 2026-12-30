@@ -1,0 +1,129 @@
+/* 左列平台列表（固定 240~300），右列详情；任何窗口宽度都保持两栏（2026-12 不再堆成一列） */
+.model-page {
+  display: grid;
+  grid-template-columns: clamp(220px, 23%, 300px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.mps-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: calc(100vh - 210px); padding: 10px; }
+/* 搜索框 + 刷新按钮同一行：刷新跟在搜索框后面，窄一点的小方形按钮 */
+.mps-side-head { flex: none; display: flex; align-items: center; gap: 6px; }
+.mps-search {
+  flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-size: 12.5px;
+}
+.mps-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.mps-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: none;
+  color: var(--text); font-size: 13px; text-align: left; cursor: pointer;
+}
+.mps-item:hover { background: var(--surface-2); }
+.mps-item.active { background: var(--accent-weak); border-color: var(--accent-2); color: var(--text); }
+.mps-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mps-logo {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; flex: none; border-radius: 50%; color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 1;
+}
+.mps-logo.big { width: 24px; height: 24px; font-size: 12px; }
+.mps-logo.small { width: 17px; height: 17px; font-size: 10px; }
+.mps-on {
+  flex: none; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600;
+  color: var(--muted); background: var(--surface-3); border: 1px solid var(--border);
+}
+.mps-on.on { color: var(--ok); background: var(--ok-weak); border-color: transparent; }
+.mps-side-foot {
+  flex: none; display: flex; flex-direction: column; align-items: stretch;
+  gap: 6px; padding-top: 8px; border-top: 1px solid var(--border);
+}
+/* 添加平台：一整行描边按钮，图标和文字一起居中；hover 时描边和文字变主色 */
+.btn.mps-add {
+  width: 100%; height: 30px; padding: 0 10px; justify-content: center; gap: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text); font-size: 12.5px; font-weight: 500;
+}
+.btn.mps-add:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-weak); }
+.btn.mps-add .plus { font-size: 13px; line-height: 1; transform: translateY(-.5px); }
+/* 刷新只是辅助动作：和搜索框同高的小方按钮，不和「添加」抢视觉重心 */
+.mps-refresh {
+  flex: none; width: 32px; height: 32px; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
+  color: var(--muted); cursor: pointer;
+}
+.mps-refresh svg { width: 14px; height: 14px; }
+.mps-refresh:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.mps-refresh:disabled { opacity: .55; cursor: default; }
+.mps-refresh.busy svg { animation: mps-spin .9s linear infinite; }
+@keyframes mps-spin { to { transform: rotate(360deg); } }
+.mps-main { min-width: 0; max-height: calc(100vh - 210px); overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.mps-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mps-title { font-size: 14px; }
+.mps-lbl { font-size: 11.5px; color: var(--muted); }
+.mps-field { display: flex; flex-direction: column; gap: 5px; }
+.mps-field-head { display: flex; align-items: center; gap: 6px; }
+.mps-input {
+  width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-size: 12.5px;
+}
+.mps-input.small { width: 160px; height: 28px; font-size: 12px; }
+.mps-input:focus { outline: none; border-color: var(--accent-2); background: var(--surface); }
+.mps-link { font-size: 11.5px; color: var(--info); text-decoration: none; }
+.mps-link:hover { text-decoration: underline; }
+.mps-hint { font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+.mps-hint.warn { color: var(--warn); }
+.mps-models { display: flex; flex-direction: column; gap: 8px; }
+.mps-groups { display: flex; flex-direction: column; gap: 8px; }
+.mps-group { display: flex; flex-direction: column; gap: 4px; }
+.mps-group-head {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; user-select: none;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
+}
+.mps-group-head:hover { border-color: var(--border-strong); }
+.mps-group-head .chev { width: 14px; height: 14px; flex: none; color: var(--muted); transition: transform .15s ease; }
+.mps-group-head.closed .chev { transform: rotate(-90deg); }
+.mps-group-name { font-size: 12.5px; font-weight: 600; }
+.mps-group-head .icon-btn { width: 22px; height: 22px; }
+.mps-group-head .icon-btn:disabled { opacity: .35; cursor: default; }
+.mps-rows { display: flex; flex-direction: column; gap: 4px; }
+.mps-row {
+  display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+}
+/* 启动 / 停用两种状态的模型名颜色必须一模一样（用户 2026-11 要求）：
+   以前整行 opacity:.6 压暗，加上通道行吃全局 .link 的强调色，同一条模型一换开关颜色就变。
+   现在状态只靠右侧开关和「已停用」徽标表达，模型名一律 var(--text)。 */
+.mps-row.off .mps-logo { opacity: .55; }
+.mps-row-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text); }
+.mps-row-model.link { cursor: pointer; color: var(--text); }
+.mps-row-model.link:hover { color: var(--accent); text-decoration: underline dotted; }
+.mps-row-model .mps-row-name { color: var(--muted); font-size: 11.5px; }
+.mps-row .icon-btn { width: 24px; height: 24px; }
+.mps-row .icon-btn:disabled { opacity: .45; cursor: default; }
+.mps-row .icon-btn.danger:hover { color: var(--err); border-color: var(--err); }
+.mps-head .switch.small .track, .mps-row .switch .track { width: 28px; height: 16px; }
+.mps-head .switch.small .track::after, .mps-row .switch .track::after { width: 10px; height: 10px; }
+.mps-head .switch.small input:checked + .track::after, .mps-row .switch input:checked + .track::after { transform: translateX(12px); }
+.mps-test {
+  padding: 8px 10px; border-radius: var(--radius-sm); font-size: 12px; line-height: 1.6;
+  background: var(--ok-weak); color: var(--text-dim); border: 1px solid transparent; word-break: break-word;
+}
+.mps-test.bad { background: var(--err-weak); }
+.mps-foot { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+/* 添加平台弹窗（自带遮罩，不依赖全局 modal） */
+.mps-add-mask {
+  position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(15, 23, 42, .36);
+}
+.mps-add-dialog {
+  width: min(460px, 94vw); max-height: 88vh; overflow: auto; display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px 12px;
+}
+.mps-add-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+/* 「添加模型」弹窗照同类直播助手的样子：左边标签、右边输入，必填项前面一颗红星 */
+.mps-add-dialog .field.row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 10px; }
+.mps-add-dialog .field.row > .lbl { justify-content: flex-start; }
+.mps-add-dialog .req { color: var(--err); margin-right: 2px; }
+.mps-add-dialog input.mps-input::placeholder { color: var(--muted); }
+.mps-add-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+

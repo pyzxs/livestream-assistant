@@ -1,0 +1,36 @@
+[project]
+name = "livestream-assistant"
+version = "1.0.0"
+description = "AI 直播助手：弹幕抓取 + AI 回复 + TTS 播报 + 话术循环"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "httpx>=0.27",
+    "websockets>=13",
+    "edge-tts>=6.1.12",
+    "sounddevice>=0.5",
+    "soundfile>=0.12",
+    "numpy>=1.26",
+    "loguru>=0.7",
+    # 云算力（IndexTTS 云端）只开 SSH 密码认证的云主机：ssh.exe 没有口令参数，
+    # 用 paramiko 建等价的本地转发隧道；必须随包一起打包，主播机不装任何 SSH 工具。
+    "paramiko>=3.4",
+    # 手机摄像头（2026-12 扫码直连，src/app/phone）：
+    #   segno     —— 二维码（纯 Python，零依赖，直接出内联 SVG）
+    #   cryptography —— 给手机页签自签名证书（手机浏览器取摄像头必须 https）；
+    #                   它本来就在 paramiko 的依赖树里，这里显式声明，别指望传递依赖。
+    "segno>=1.6",
+    "cryptography>=42",
+]
+
+[project.optional-dependencies]
+douyin = ["playwright>=1.48"]
+
+[dependency-groups]
+dev = ["pyinstaller>=6.10"]
+
+[tool.uv]
+package = false
+default-groups = ["dev"]

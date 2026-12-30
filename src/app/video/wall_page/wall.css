@@ -1,0 +1,637 @@
+  /* 挂件字体：5 个常用中文字体（public/fonts 随前端 dist 一起发布） */
+  @font-face { font-family: 'WallNoto'; src: url('/fonts/NotoSansSC-Regular.ttf') format('truetype'); font-display: swap; }
+  @font-face { font-family: 'WallHanyi'; src: url('/fonts/hanyi-luobotou.ttf') format('truetype'); font-display: swap; }
+  @font-face { font-family: 'WallZihun'; src: url('/fonts/zihun-ziyanzihua.ttf') format('truetype'); font-display: swap; }
+  @font-face { font-family: 'WallShanhai'; src: url('/fonts/shanhai-tongmeng.ttf') format('truetype'); font-display: swap; }
+  @font-face { font-family: 'WallMashan'; src: url('/fonts/mashanzheng.ttf') format('truetype'); font-display: swap; }
+  @font-face { font-family: 'WallDouyin'; src: url('/fonts/douyin-meihao.otf') format('opentype'); font-display: swap; }
+  @font-face { font-family: 'WallDouyu'; src: url('/fonts/douyu-zhuiguang.ttf') format('truetype'); font-display: swap; }
+  @font-face { font-family: 'WallQiantu'; src: url('/fonts/qiantu-xiaotu.ttf') format('truetype'); font-display: swap; }
+  @font-face { font-family: 'WallJianghu'; src: url('/fonts/jianghu-gufeng.ttf') format('truetype'); font-display: swap; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    /* 无边框窗口：整块都用来拖动窗口，方便摆到直播伴侣要的位置 */
+    -webkit-app-region: drag;
+    user-select: none;
+    cursor: default;
+  }
+  #v, #dh, #dhimg, #dhc, #vc, #vcp {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: transparent;
+    pointer-events: none;
+    transform-origin: center center;
+  }
+  /* 方案 B：MJPEG 的 <img> 只负责给 keyGreen() 供像素，自己不显示（和 #dh 一样，
+     最终画面画在 #dhc 画布上，抠像 / 定位逻辑一行都没变）。 */
+  #dhimg { opacity: 0; }
+  /* 2026-12 用户：「这个直播背景，纯色、图片、视频多种选择」——视频背景垫在最底层，
+     静音循环、铺满窗口（cover）；人物 / 视频素材抠完绿后照样叠在它上面。
+     纯色 / 图片两种仍走 body 的底色与 background-image，所以这里只有视频用单独的元素。 */
+  #bgv {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: transparent;
+    display: none;
+    pointer-events: none;
+  }
+  #bgv.on { display: block; }
+  /* 数字人（WebRTC 实时流）：原视频只负责出声/解码，画面画到 #dhc 上做绿幕抠像，
+     这样背景图能透过人物后面的透明区域显示（<video> 自己会把透明压成黑块）。 */
+  #dh { opacity: 0; }
+  #dh.live { opacity: 1; }
+  #idle {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: transparent;
+    z-index: 1;
+    display: none;
+    transform-origin: center center;
+  }
+  #idle.on { display: block; }
+  /* 2026-11-28 用户：初始视频是「绿幕版」mp4，直接放会盖住背景——
+     和数字人一样抠掉绿底再画到 canvas 上，背景图 / 挂件才能透出来。 */
+  #idlec {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    display: none;
+    opacity: 0;
+    transform-origin: center center;
+  }
+  #idlec.on { display: block; opacity: 1; }
+  #idle.on { opacity: 0; }
+  /* 数字人的位置 / 缩放：transform 作用在整块视频上（播出去的画面与预览一致） */
+  #dh { transform-origin: center center; transition: transform .08s linear; }
+  /* 预览里的编辑框：虚线 + 四角可以缩放，中间可以拖动 */
+  #dh-edit {
+    position: fixed;
+    /* 2026-11-28：初始视频 / 抠像 canvas 都在 z-index:1，编辑框必须压在上面，
+       否则视频一放出来，「视频位置」的虚线和四角手柄就被盖住了 */
+    z-index: 9999;
+    border: 2px dashed rgba(59, 130, 246, .95);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .35) inset;
+    box-sizing: border-box;
+    cursor: move;
+    touch-action: none;
+    display: none;
+    /* 框本身不挡点击：这样视频框显示时，仍能点下面的礼物 / 关键词 / 商品切换焦点 */
+    pointer-events: none;
+  }
+  #dh-edit.on { display: block; }
+  #dh-edit .dh-h {
+    position: absolute;
+    width: 18px; height: 18px;
+    background: #fff;
+    border: 3px solid rgba(59, 130, 246, .95);
+    border-radius: 3px;
+    box-shadow: 0 1px 8px rgba(0, 0, 0, .7);
+    pointer-events: auto;
+  }
+  /* 中间一个拖动点：视频框不再整块吃鼠标，移动用它 */
+  #dh-edit .dh-move {
+    left: 50%; top: 50%;
+    width: 26px; height: 26px;
+    margin: -13px 0 0 -13px;
+    border-radius: 50%;
+    background: rgba(59, 130, 246, .9);
+    border: 2px solid #fff;
+    cursor: move;
+  }
+  #dh-edit .dh-h[data-c="nw"] { left: -5px; top: -5px; cursor: nwse-resize; }
+  #dh-edit .dh-h[data-c="ne"] { right: -5px; top: -5px; cursor: nesw-resize; }
+  #dh-edit .dh-h[data-c="sw"] { left: -5px; bottom: -5px; cursor: nesw-resize; }
+  #dh-edit .dh-h[data-c="se"] { right: -5px; bottom: -5px; cursor: nwse-resize; }
+  /* 2026-11-28 用户：没连上数字人时，框里用半透明文字说明这块是「视频位置」；
+     数字人一开出来（WebRTC 有画面）就把提示藏掉，只看人 */
+  #dh-edit .dh-edit-tip {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, .42);
+    font-size: 15px;
+    letter-spacing: 3px;
+    pointer-events: none;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+  }
+  #dh-edit.live .dh-edit-tip { display: none; }   /* 浏览器不支持 canvas 取帧时的兜底 */
+  #dhc {
+    opacity: 0;
+    transition: opacity .15s linear;
+  }
+  #dhc.live { opacity: 1; }
+  /* 云端服务商（Vidu）的提示条：SDK 取不到 / 进不了 RTC 频道时写一句，别让窗口一片黑 */
+  /* 图层 z 现在直接和数字人比大小（见 #scene 那条），提示条要给到比任何图层都高 */
+  #dh-tip {
+    position: fixed;
+    left: 12px;
+    top: 12px;
+    z-index: 100000;
+    display: none;
+    max-width: 70%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, .62);
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.5;
+    pointer-events: none;
+    white-space: pre-wrap;
+  }
+  /* 视频素材也走同一套：有背景图时把绿幕抠掉，人物叠在背景图上 */
+  #vc { opacity: 0; transition: opacity .08s linear; transform-origin: center center; }
+  #vc.live { opacity: 1; }
+  /* 上一条队列视频的最后一帧（#vcp）：入场转场期间压在 #vc 下面、盖住底图，
+     新视频的第一帧画出来后开始播 #vc 的入场动画，动画结束把这一层收掉。 */
+  #vcp { opacity: 0; transition: opacity .08s linear; transform-origin: center center; }
+  #vcp.live { opacity: 1; }
+  /* 2026-12-04 用户定案「铺满 + 盖住 + 静音底层」：关键词 / 礼物视频是覆盖层，
+     铺满整个窗口（canvas 内部按 cover 裁切），并且要真的压在画布素材之上。
+     #scene 里的 .scn 盒子各自带 z-index（1~999），#vc 原本没有 z-index 会垫在下面；
+     avatar 模式（老行为：塞进数字人框）不加这个类，保持原来的层级。 */
+  #vc.cover { z-index: 90000; }
+  /* 2026-11-29 用户：数字人服务「测试连接」时只看人——solo 模式只留数字人，
+     背景图、初始视频、视频素材、画布素材全部不要。 */
+  /* 2026-12 用户：「数字人管理中，右侧的数字人预览背景也要透明的」——
+     以前这里给 #000，抠像后人物四周的黑底会被当成「背景没扣干净」；
+     底色交给父页面（数字人管理右栏的棋盘格舞台），这一页自己保持全透明。 */
+  body.solo { background: transparent !important; background-image: none !important; }
+  body.solo #bgv, body.solo #idle, body.solo #idlec, body.solo #v, body.solo #vc, body.solo #vcp,
+  body.solo #scene, body.solo #stream { display: none !important; }
+  /* ?only=dh：画布上「数字人」素材的取景预览（2026-12 用户：「添加素材弹窗，增加一个数字人」）——
+     只留数字人本人：背景 / 初始视频 / 队列视频 / 画布素材全部去掉，底色给深色（iframe 里一片白看着像坏了）。
+  body.only-dh { background-color: #12161d !important; background-image: none !important; }
+  body.only-dh #bgv, body.only-dh #idle, body.only-dh #idlec, body.only-dh #v, body.only-dh #vc, body.only-dh #vcp,
+  body.only-dh #scene, body.only-dh #stream, body.only-dh #dh-edit, body.only-dh #dh-tip { display: none !important; }
+  /* 被直播窗口当格子嵌进来的那一路（?only=dh&embed=1）：底色必须透明，
+     否则几格拼在画布上会是几块深色膏药 */
+  body.only-dh.embed { background-color: transparent !important; }
+
+  /* ── 多路同屏（2026-12 用户：「增加一个启用的数字人列表，列表也是复选，能通过多个数字人
+        通道播放」）：直播窗口里数字人这一层同时露几路时，第一格是原生 #dh（带声音 / 抠像），
+        其余每格一个静音 iframe；位置和大小由 wall.js 的 layoutDhGrid() 按画布那一层的框算。 */
+  #dh-grid {
+    position: fixed;
+    display: none;
+    pointer-events: none;
+    overflow: hidden;
+    background: transparent;
+  }
+  #dh-grid .dh-grid-cell {
+    position: absolute;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    pointer-events: none;
+    overflow: hidden;
+    transform-origin: center center;
+  }
+  /* 预览 iframe 里「背景 = 透明」时画一块深色棋盘格：真实绿幕窗口必须保持透明（直播伴侣要色度抠像），
+     但 iframe 默认是白底，主播会以为预览坏了（2026-12 用户截图）。
+     用 !important 压过 apply() 写在 body 上的内联 background-color / background-image；
+     solo（数字人测试）仍然保持纯黑，不套棋盘格。 */
+  body.preview:not(.solo).preview-transparent {
+    background-color: #151922 !important;
+    background-image:
+      linear-gradient(45deg, #1d222c 25%, transparent 25%, transparent 75%, #1d222c 75%),
+      linear-gradient(45deg, #1d222c 25%, transparent 25%, transparent 75%, #1d222c 75%) !important;
+    background-size: 24px 24px !important;
+    background-position: 0 0, 12px 12px !important;
+    background-repeat: repeat !important;
+  }
+  /* ?only=dh 都是**嵌在别的页面里的取景框**（画布上那一层数字人素材 / 直播窗口的格子）：
+     没有数字人画面时，这一层必须是一块**空矩形**——深色底 / 棋盘格都会被当成「这里有内容」，
+     抠像后人物四周的留白也必须透出后面的画布。所以这种预览一律透明；
+     放在上面棋盘格规则后面，靠同等特异度压过它（老缓存里没有 layer=1 的地址也不会再露黑底）。 */
+  body.only-dh,
+  body.only-dh.preview.preview-transparent,
+  body.only-dh.dh-layer,
+  body.only-dh.dh-layer.preview-transparent {
+    background-color: transparent !important;
+    background-image: none !important;
+  }
+  #v {
+    opacity: 0;
+    transition: opacity .08s linear;
+  }
+  /* 直播间画布图层（2026-12 用户：「直播间已经设置了，但在视频直播挂件上未显示」）：
+     画布上摆的图片 / 视频 / 文字按百分比坐标画进窗口，压在背景与数字人之上、挂件之下。
+     DOM 里放在 #vc 后面（#v/#dh 都没有 z-index），所以顺序天然对；这里是容器本身。 */
+  /* 2026-12 用户：「挂件上显示有白边」——在浏览器里打开 /wall 时，窗口比画面宽出来的部分
+     原来露出的是浏览器默认白底。这里默认给一块深色底；Electron 的绿幕窗口在脚本里改回透明
+     （窗口本身 transparent，改成透明才能继续被直播伴侣做色度抠像）。 */
+  html, body { background: #0b0f14; }
+  /* 2026-12 用户：「数字人绿屏抠图…已经扣掉的部分在直播间预览器看到的还是有背景」——
+     漏的是 <html>：上面那条深色底只该给「浏览器里单独打开 /wall」用；Electron 绿幕窗口
+     靠 wall.js 的 IS_SHELL 判断把它改成透明，而直播间画布里的取景 iframe 在浏览器里打开
+     GUI 时走不到那段（UA 里没有 Electron），抠像后人物四周的留白就露出这层 #0b0f14。
+     所以凡是**被别的页面嵌着的取景框**（?only=dh / ?layer=1 / ?embed=1），<html> 也一律透明；
+     看图/直播窗口那种顶层页面不受影响。用 :has() + html 上的 dh-embed 类双保险，不看 UA。 */
+  html:has(body.only-dh),
+  html:has(body.solo),
+  html.dh-embed {
+    background: transparent !important;
+  }
+  #scene {
+    /* 2026-12 用户：「数字人已经设置置顶了，但直播窗口中还是在视频层下面」——
+       这里**不能**再给 z-index（也别用 fixed：fixed 在 Chrome 里自成一个层叠上下文）。
+       每个 .scn 盒子带自己的 z-index（wall.js 按图层 z 写），和 #dh / #dhc 的 z-index
+       在同一个根层叠上下文里比大小，画布上排的层级才会真的搬到窗口里。
+       absolute + inset:0 在不会滚动的窗口里和 fixed 等效。 */
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  /* 画布舞台：按 canvasFrame（= 画布像素尺寸）的宽高比 contain 居中。
+     窗口被拉成非画布比例时（浏览器里打开 /wall 很常见），原来图层按窗口百分比摆放，
+     构图必然和预览错开；有了舞台，留出来的边相当于预览里的画布外区域。
+     JS 在 layoutStage() 里写死 px（拿不到 canvasFrame 就退回整窗，和老表现一致）。 */
+  #scn-stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+  /* 图层盒子：位置 / 大小 / 层级都在这一层，和主界面 .mt-layer 同一个角色 */
+  #scene .scn {
+    position: absolute;
+    display: block;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    /* 旋转过的画面会超出盒子，和主界面 .mt-layer 一样裁掉，不糊到旁边的素材上 */
+    overflow: hidden;
+  }
+  /* 盒子里的真画面：旋转 / 镜像 / 90° 换宽高都作用在这一层
+     （算法和 MtCanvasStage.vue 的 mediaStyle 逐行对应：90°/270° 时先按盒子的高×宽摆好，再原地转） */
+  #scene .scn-media {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    object-position: center;
+    transform-origin: center center;
+    /* 文字图层的 padding 是百分比，和主界面一样按 border-box 算，别把盒子撑出去 */
+    box-sizing: border-box;
+  }
+  /* 图像幻灯片：盒子（.scn-media，位置 / 旋转 / 镜像都在它身上）里叠两层 <img>，
+     旧图垫底不动、新图从透明淡入叠上来——换页是「叠化」，不是闪一下。
+     两张图都铺满盒子；object-fit 跟着盒子的 inline 值走（contain / cover）。 */
+  #scene .scn-slides img.scn-slide {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: inherit;
+    pointer-events: none;
+  }
+  /* 图像幻灯片换页转场（和主界面 canvas.css 里的 mt-slide-* 同名同形，好对齐预览） */
+  #scene img.scn-slide-fade { animation: scn-slide-fade .5s ease; }
+  #scene img.scn-slide-slide { animation: scn-slide-slide .5s cubic-bezier(.2, .8, .3, 1); }
+  #scene img.scn-slide-zoom { animation: scn-slide-zoom .5s cubic-bezier(.2, .8, .3, 1); }
+  @keyframes scn-slide-fade { from { opacity: 0; } }
+  @keyframes scn-slide-slide { from { transform: translate3d(18%, 0, 0); opacity: 0; } }
+  @keyframes scn-slide-zoom { from { transform: scale(1.06); opacity: 0; } }
+
+  /* 2026-12-03 用户（截图圈住「黑场 / 静音 / 场景转场」）：「上面圈起来的去掉，后端功能也去掉」——
+     #wall-black 黑场遮罩、切场景的整屏过渡（scn-scene-in/out-*）都从窗口这边删掉了；
+     素材自己的入场转场（scn-tr-*）是另一套，保留。 */
+/* 摄像头 / 投屏打不开时的占位提示（设备被占用 / 没授权）：宁可给一行字，不留黑框 */
+#scene .scn-live-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  box-sizing: border-box;
+  color: #ffe9a8;
+  background: rgba(0, 0, 0, .45);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+#scene .scn-scene {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 手机摄像头（2026-12 方案 B）：画面是主服务转发的 MJPEG，<img> 挂着不动、浏览器自己刷帧。
+     手机还没连上时舞台上写一句话——这块是给主播看的（摆素材 / 试手机时一眼知道是「没连」），
+     真开播时手机一定连着，所以不会把这句话播出去。 */
+  #scn-stage .scn-phone-tip {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    max-width: 80%;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, .55);
+    color: #ffe9a8;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  /* ── 素材入场转场（2026-12）──
+     和主界面 canvas.css 的 mt-tr-* 同名同形（预览 / 窗口看起来一样）：
+     关键帧是同一份，2026-12-03 用户「所有组件转场效果再增加一些」之后两端一起补齐到
+     19 条（无 + 18 个效果），表在 fx-model.js 的 TRANS_PRESETS。
+     只在新素材出现或换场时挂类（wall.js 的 seenLayerIds），拖一次素材不会反复播。 */
+  #scene .scn-tr-fade { animation: scn-tr-fade .55s ease; }
+  #scene .scn-tr-zoomin { animation: scn-tr-zoomin .55s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-zoomout { animation: scn-tr-zoomout .55s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-left { animation: scn-tr-left .5s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-right { animation: scn-tr-right .5s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-up { animation: scn-tr-up .5s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-down { animation: scn-tr-down .5s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-corner { animation: scn-tr-corner .52s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-spin { animation: scn-tr-spin .6s ease; }
+  #scene .scn-tr-spinin { animation: scn-tr-spinin .62s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-flipx { animation: scn-tr-flipx .62s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-flipy { animation: scn-tr-flipy .62s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-bounce { animation: scn-tr-bounce .62s cubic-bezier(.2, .8, .3, 1); }
+  #scene .scn-tr-drop { animation: scn-tr-drop .6s cubic-bezier(.45, 0, .7, 1); }
+  #scene .scn-tr-swing { animation: scn-tr-swing .62s ease-out; transform-origin: 50% 0; }
+  #scene .scn-tr-blur { animation: scn-tr-blur .6s ease; }
+  #scene .scn-tr-gray { animation: scn-tr-gray .62s ease; }
+  #scene .scn-tr-flash { animation: scn-tr-flash .55s ease-out; }
+  /* 队列视频的入场转场（2026-12-26 用户：「从前一个画面到这个视频的转场」）：
+     和素材入场同一套 keyframes / key，挂在 #vc 上（旧帧留在 #vcp 下面）。 */
+  #vc.scn-tr-fade { animation: scn-tr-fade .55s ease; }
+  #vc.scn-tr-zoomin { animation: scn-tr-zoomin .55s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-zoomout { animation: scn-tr-zoomout .55s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-left { animation: scn-tr-left .5s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-right { animation: scn-tr-right .5s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-up { animation: scn-tr-up .5s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-down { animation: scn-tr-down .5s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-corner { animation: scn-tr-corner .52s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-spin { animation: scn-tr-spin .6s ease; }
+  #vc.scn-tr-spinin { animation: scn-tr-spinin .62s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-flipx { animation: scn-tr-flipx .62s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-flipy { animation: scn-tr-flipy .62s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-bounce { animation: scn-tr-bounce .62s cubic-bezier(.2, .8, .3, 1); }
+  #vc.scn-tr-drop { animation: scn-tr-drop .6s cubic-bezier(.45, 0, .7, 1); }
+  #vc.scn-tr-swing { animation: scn-tr-swing .62s ease-out; transform-origin: 50% 0; }
+  #vc.scn-tr-blur { animation: scn-tr-blur .6s ease; }
+  #vc.scn-tr-gray { animation: scn-tr-gray .62s ease; }
+  #vc.scn-tr-flash { animation: scn-tr-flash .55s ease-out; }
+  @keyframes scn-tr-fade { from { opacity: 0; } }
+  @keyframes scn-tr-zoomin { from { transform: scale(.86); opacity: 0; } }
+  @keyframes scn-tr-zoomout { from { transform: scale(1.14); opacity: 0; } }
+  @keyframes scn-tr-left { from { transform: translate3d(-24%, 0, 0); opacity: 0; } }
+  @keyframes scn-tr-right { from { transform: translate3d(24%, 0, 0); opacity: 0; } }
+  @keyframes scn-tr-up { from { transform: translate3d(0, -24%, 0); opacity: 0; } }
+  @keyframes scn-tr-down { from { transform: translate3d(0, 24%, 0); opacity: 0; } }
+  @keyframes scn-tr-corner { from { transform: translate3d(-26%, 26%, 0); opacity: 0; } }
+  @keyframes scn-tr-spin { from { transform: rotate(-12deg) scale(.9); opacity: 0; } }
+  @keyframes scn-tr-spinin { from { transform: rotate(75deg) scale(.6); opacity: 0; } }
+  @keyframes scn-tr-flipx { from { transform: perspective(760px) rotateY(-78deg); opacity: 0; } }
+  @keyframes scn-tr-flipy { from { transform: perspective(760px) rotateX(72deg); opacity: 0; } }
+  @keyframes scn-tr-bounce {
+    0% { transform: scale(.56); opacity: 0; }
+    55% { transform: scale(1.06); opacity: 1; }
+    78% { transform: scale(.985); }
+    100% { transform: scale(1); }
+  }
+  @keyframes scn-tr-drop {
+    0% { transform: translate3d(0, -42%, 0); opacity: 0; }
+    62% { transform: translate3d(0, 5%, 0); opacity: 1; }
+    82% { transform: translate3d(0, -1.5%, 0); }
+    100% { transform: translate3d(0, 0, 0); }
+  }
+  @keyframes scn-tr-swing {
+    0% { transform: rotate(-9deg); opacity: 0; }
+    55% { transform: rotate(3.5deg); opacity: 1; }
+    80% { transform: rotate(-1.2deg); }
+    100% { transform: rotate(0deg); }
+  }
+  @keyframes scn-tr-blur { from { filter: blur(9px); opacity: 0; } }
+  @keyframes scn-tr-gray { from { filter: grayscale(1) brightness(.92); opacity: 0; } }
+  @keyframes scn-tr-flash {
+    0% { filter: brightness(2.6) saturate(.35); opacity: 0; }
+    55% { filter: brightness(1.18); opacity: 1; }
+    100% { filter: brightness(1); }
+  }
+  /* 文字图层要和主界面画布里的 .mt-layer-text 一模一样（2026-12 用户：「字体对不上」）：
+     居中（不是左上）、700 粗体、行高 1.28、padding 2%、同一套阴影和字体栈。 */
+  #scene .scn-text {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.28;
+    font-weight: 700;
+    padding: 2%;
+    font-family: "WallNoto", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, .55);
+  }
+
+  /* ── 悬浮工具栏（2026-12 用户：「这个直播窗口是否可以有一个悬浮工具栏，控制这个直播窗口，
+        并且在直播间控制这个工具栏的隐藏显示呢？」）──────────────────────────────
+     结构在 index.html 的 #hud，逻辑在 wall.js 末尾那块。直播伴侣是「窗口捕获」抓这扇窗，
+     画在窗里的东西都会被拍进直播间 —— 所以默认 opacity:0 + pointer-events:none（不是
+     display:none：要能淡入淡出，也要能被鼠标 hover 住不自己收），鼠标贴到窗口顶部一条才浮现。
+     z-index 压在 #dh-tip(100000) 之上：哪怕「说话中被静音」这种提示还挂着，工具栏也点得动。
+     html, body 整块是 -webkit-app-region: drag（无边框窗口靠它拖），按钮必须 no-drag 才点得动。 */
+  #hud {
+    position: fixed;
+    left: 50%;
+    top: 10px;
+    z-index: 2147483000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    /* 显示比率最小一档（25%）可能把窗口缩到 240 宽：工具栏要能换行，不能横向溢出被裁掉 */
+    max-width: calc(100% - 24px);
+    padding: 4px 6px;
+    border-radius: 999px;
+    background: rgba(17, 22, 28, .82);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, .38);
+    color: #eef3f8;
+    font-family: "WallNoto", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 12px;
+    line-height: 1.6;
+    transform: translate(-50%, -8px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .16s ease, transform .16s ease;
+    -webkit-app-region: no-drag;
+    user-select: none;
+  }
+  #hud.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+  #hud.busy { cursor: progress; }
+  #hud .hud-btn {
+    -webkit-app-region: no-drag;
+    appearance: none;
+    border: 0;
+    margin: 0;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .1);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  #hud .hud-btn:hover { background: rgba(255, 255, 255, .22); }
+  #hud .hud-btn:active { background: rgba(255, 255, 255, .3); }
+  #hud .hud-btn:disabled { opacity: .32; background: transparent; cursor: default; }
+  /* 按住状态（静音中 / 全屏中）用品牌蓝，一眼看得出「这一项现在是开着的」 */
+  #hud .hud-btn.on { background: #2f7cf6; color: #fff; }
+  #hud .hud-quit:hover { background: #c9342b; }
+  /* 上一场 / 下一场是箭头，单独放大一点、左右各留一点气口 */
+  #hud .hud-step { padding: 0 8px; font-size: 15px; line-height: 1.5; }
+  #hud .hud-scene {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 2px;
+    color: #fff;
+  }
+  #hud .hud-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, .22); }
+  #hud .hud-note {
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #ffd479;
+  }
+  #hud .hud-note:not(:empty) { padding-left: 6px; }
+  /* 「显示比率」滑条：七档在一根滑条上（自适应 → 25% → 50% → 100% → 125% → 150% → 200%），
+     右边写当前档位。range 的原生外观各浏览器差得远，这里只上 accent-color 品牌蓝，
+     其余交给系统画——窗口里的滑条不用像素级定制，能拖、看得清档位就够。 */
+  #hud .hud-ratio {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    -webkit-app-region: no-drag;
+  }
+  #hud .hud-ratio-range {
+    -webkit-app-region: no-drag;
+    width: 92px;
+    height: 14px;
+    margin: 0;
+    accent-color: #2f7cf6;
+    cursor: pointer;
+  }
+  #hud .hud-ratio-range:disabled { opacity: .32; cursor: default; }
+  #hud .hud-ratio-label {
+    min-width: 52px;
+    color: rgba(238, 243, 248, .78);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* ── 实时消息流（2026-12 用户：「启动消息流 / 如果启动在直播窗口显示实时流和回复内容」）──
+     结构在 index.html 的 #stream，逻辑在 wall.js 的 stream 那块。只在真上播窗口出现
+     （?preview / ?embed 不挂），由直播间顶栏「启动消息流」（video_sync.message_stream）控制。
+     直播伴侣是窗口捕获：这块面板会和画面一起被拍进直播间，所以默认关、直播中也能当场关。
+     布局：左下角一条窄栏，最新一条在最下面；超过 8 条挤掉最旧的，面板本身不挡鼠标。 */
+  #stream {
+    position: fixed;
+    left: 2.2%;
+    bottom: 3.2%;
+    z-index: 99000;             /* 压住画布素材(≤999) 与视频素材层(#vc.cover 90000)，仍在 HUD / 提示条下面 */
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: .5em;
+    width: min(38%, 420px);
+    max-height: 58%;
+    overflow: hidden;
+    padding: .75em .95em;
+    border-radius: 14px;
+    background: rgba(8, 12, 18, .55);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .08);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-family: "WallNoto", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: clamp(12px, 1.9vmin, 22px);
+    line-height: 1.42;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .7);
+    pointer-events: none;
+    user-select: none;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity .24s ease, transform .24s ease;
+  }
+  #stream.on { opacity: 1; transform: translateY(0); }
+  #stream .st-row {
+    /* 新消息从下面淡入；旧消息在容器顶部被裁掉（不滚动，直播画面里滚动会晃眼） */
+    flex: none;
+    min-width: 0;
+    animation: st-in .22s ease-out both;
+  }
+  #stream .st-name {
+    margin-right: .4em;
+    color: #8fd6ff;
+    font-weight: 700;
+  }
+  #stream .st-txt { color: #fff; word-break: break-word; overflow-wrap: anywhere; }
+  /* 进场 / 关注 / 礼物 / 点赞这类系统事件用暖色，和真人聊天区分开 */
+  #stream .st-txt.act { color: #ffd479; }
+  /* 回复：金色竖线 + 小标签，一眼看出这句是主播 / AI 回的 */
+  #stream .st-reply {
+    margin: .18em 0 .1em;
+    padding-left: .65em;
+    border-left: 2px solid rgba(255, 208, 102, .7);
+    color: #ffe6a8;
+    animation: st-reply-in .26s ease-out both;
+  }
+  #stream .st-reply[hidden] { display: none; }
+  #stream .st-rep-tag {
+    display: inline-block;
+    margin-right: .45em;
+    padding: 0 .38em;
+    border-radius: 4px;
+    background: rgba(255, 208, 102, .2);
+    color: #ffd479;
+    font-size: .78em;
+    font-weight: 700;
+    line-height: 1.5;
+    vertical-align: .06em;
+  }
+  #stream .st-rep-txt { color: #ffe6a8; word-break: break-word; overflow-wrap: anywhere; }
+  @keyframes st-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes st-reply-in { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
+
+

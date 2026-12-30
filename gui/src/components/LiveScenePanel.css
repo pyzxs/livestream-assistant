@@ -1,0 +1,109 @@
+.dhl-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 12px 12px 14px;
+  /* 窗口缩小时先让两栏变窄，别把中间的预览挤没 */
+  flex: 0 1 auto;
+  /* 2026-12 用户截图：左栏只有 ~150px，场景名和素材名全被截成「场…」。给到 212~264px，
+     素材名能多显示七八个字，中间画布至少还有 240px（窗口再窄就由外层横向滚）。 */
+  width: clamp(212px, 17vw, 264px);
+  min-width: 200px;
+}
+/* 动作行（2026-12-03 用户截图：「移动底部」）：回到左栏最底下贴底，
+   添加素材占满左边、「清空」贴右边；素材列表再长也只在它上面滚，这一行不被顶走 */
+.dhl-side :deep(.dy-row-btn) { flex: 0 0 auto; }
+.dhl-actions :deep(.dy-row-btn:first-child) { flex: 1 1 auto; }
+/* 直播中（2026-12 用户：「所有直播间所有操作都不能操作」）：左栏按钮一律置灰，磁贴 / 素材行不再表现成可点 */
+.dhl-side button:disabled { opacity: .45; cursor: not-allowed; }
+.dhl-side .dy-tile.locked { cursor: not-allowed; }
+.dhl-side .dy-mat.ro { cursor: not-allowed; }
+/* 「＋ 新建场景」：贴在场景列表底下（2026-12 用户：「新建场景按钮也要像新建素材一样在场景卡片的底部」）。
+   外面这层只做一行 flex（按钮的 .dy-row-btn 是 flex:1 1 auto，撑满整栏宽），
+   flex: none 是为了不让它掺进上面「场景区 1 : 素材区 3」的高度分配。 */
+.dy-scene-add-row { flex: none; display: flex; }
+/* 上面那条 .dhl-side :deep(.dy-row-btn) { flex: 0 0 auto } 是给底部「清空」用的，
+   这一颗要像「＋ 添加素材」一样撑满整栏，所以单独放开（不放开就只剩 78px 的小胶囊）。 */
+.dy-scene-add-row :deep(.dy-row-btn) { flex: 1 1 auto; }
+/* 改名输入框：磁贴只有 32px 高，输入框要压在里面（canvas.css 里没有这个类，会随组件一起打包） */
+.dy-scene-inp {
+  flex: 1 1 auto; width: auto; min-width: 0; height: 22px; padding: 0 4px;
+  border: 1px solid var(--accent-line); border-radius: 6px;
+  background: var(--surface-2); color: var(--text);
+  font-size: 11px; font-family: inherit; text-align: center;
+}
+.dy-scene-inp:focus { outline: none; border-color: var(--accent); }
+/* 素材列表吃掉剩余高度自己滚，动作行贴底 */
+/* 2026-12 用户：「素材列表要到底部」——canvas.css 里 .dy-mat-list 写死了 max-height: 176px，
+   列表到第五行就停、下面空一大截。这里放开高度，让整块一直排到「添加素材」那一行，
+   超出时由外层 .dhl-list 滚动（内层不再自己滚，免得出现两条滚动条）。 */
+/* 2026-12 用户（截图：「素材向下移动一些，给场景预览出一些空白空间」「在左侧场景高度占 1/4 素材占 3/4」）：
+   左栏上下两块改成按 1 : 3 分高——场景磁贴区 flex-grow 1、素材列表 flex-grow 3，两端 flex-basis 都是 0，
+   所以可分配高度按 1/4 → 3/4 落在两块上；两条小标题和底部动作行还是 auto 高度，不参与分配。
+   场景只有一两个时磁贴贴顶、下面自然留白（用户要的就是这块空白），场景多了磁贴区自己滚，
+   不会把素材列表挤没。 */
+.dhl-side .dy-scene-grid {
+  flex: 1 1 0;
+  /* 单列 × 30px 场景行：至少留出两行半，别让场景区塌成一条缝 */
+  min-height: 78px;
+  max-height: none;
+  /* 磁贴贴顶排，多出来的高度留白（居中会和下面的「素材」标题糊在一起） */
+  align-content: start;
+}
+/* 动作行搬上去以后，素材列表吃掉左栏剩下的大头（1/4 场景 + 3/4 素材） */
+.dhl-list { flex: 3 1 0; min-height: 0; }
+.dhl-list :deep(.dy-mat-list) {
+  flex: 1 1 auto;
+  min-height: 44px;
+  max-height: none;
+  overflow: auto;
+  padding-right: 0;
+}
+/* 动作行必须是 flex 行：这一行原来只是两个 inline 按钮，flex 属性全都不生效，
+   「清空」一直贴在「添加素材」右边。2026-12-03 用户截图写「移动底部」——整行挪回栏底：
+   margin-top:auto 把剩下高度都给上面（列表短时它就在底部），
+   sticky + 同色底兜住「列表很长、外层要滚」的情况，滚动时这一行不会被顶出可视区。 */
+.dhl-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-top: auto;
+  padding-top: 8px;
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  z-index: 1;
+}
+.dhl-actions :deep(.dy-row-btn.ghost) { margin-left: auto; }
+/* 素材行动作（2026-12 用户截图：视频播放/停止、隐藏、锁定、⋯）：平时藏起来，hover / 选中时出现 */
+.dy-mat .dy-mat-ops { display: none; align-items: center; gap: 1px; margin-left: auto; flex: none; }
+.dy-mat:hover .dy-mat-ops,
+.dy-mat.sel .dy-mat-ops { display: flex; }
+.dy-mat-ops .op {
+  width: 20px; height: 20px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.dy-mat-ops .op:hover { background: var(--chip-bg, var(--surface-3)); color: var(--text); }
+.dy-mat-ops .op.on { color: var(--accent); }
+.dy-mat-ops .op :deep(svg) { width: 13px; height: 13px; display: block; }
+.dy-mat.hid .txt { opacity: .45; }
+.dy-mat.hid .ico { opacity: .45; }
+.dy-mat.locked { border-style: dashed; }
+.dy-mat.playing { border-color: var(--accent-line, var(--accent)); }
+
+/* 场景行上的「复制」按钮：挂在名字右边、数量和删除键都在它右边（顺序由 canvas.css 的 order 排：
+   名字 1 → ⧉ 2 → × 3 → 数量 4）。在流里占着 16px，所以 hover 出图标时名字和数量都不跳。 */
+.dy-scene-copy {
+  flex: none; width: 16px; height: 16px; padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: var(--chip-bg); color: var(--muted); cursor: pointer;
+  font-size: 10px; line-height: 1;
+  opacity: 0; transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.dy-scene:hover .dy-scene-copy { opacity: 1; }
+.dy-scene-copy:hover { background: var(--accent); color: #fff; }

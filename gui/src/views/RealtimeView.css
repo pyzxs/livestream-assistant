@@ -1,0 +1,202 @@
+/* 一列里叠好几张面板时：整列自己滚，别让 panel 被 flex 压扁（压扁后内容会溢出压住下一张面板） */
+.col.stack {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.col.stack > .panel { flex: none; }
+/* 话术文件列表：吃掉左列剩余高度、表格自己滚，下面的「播放控制」才钉得住底部
+   （原来它 flex:none 只有 160px，播放控制就掉到视口外面，露出半截标题） */
+.col.stack > .files-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+
+/* 让页面在 tab-body 内铺满，内部面板的 flex:1 才生效（不改全局 styles.css）。
+   高度也钉死：内容超了就让左右两列各自滚，别把整页撑出去——整页滚的话，
+   左列底部的「播放控制」永远在首屏之外。 */
+.page.active { height: 100%; min-height: 0; overflow: hidden; }
+
+/* ── 话术库列表：轮播池一行 + 音频话术文件 ── */
+.lib-table { flex: 1; min-height: 160px; max-height: none; }
+.lib-table .lib-grid { table-layout: fixed; }
+.lib-table table.grid tbody td { padding: 7px 8px; }
+/* 「音频素材」tab：整库视图独占一列，面板吃掉剩余高度、列表自己滚。
+ * 选择器要压过全局 .col.stack > .panel { flex: none }（那边 specificity 是 3 个类），
+ * 所以这里用 .cols .col.assets-col > .audio-lib 再加一层。 */
+/* 2026-11-29 用户：素材面板下面留了一大块空白——height:100% 在 overflow:auto 的列里
+ * 会按「内容高度」算，面板就只有内容那么高。改成撑满列、列撑满行。 */
+.cols .col.assets-col { min-height: 0; display: flex; flex-direction: column; }
+/* 2026-12 用户：「音频素材界面要占满整个界面，底部不要空白」。列本身已经撑满，
+ * 面板必须 flex:1 吃掉整列；原来 flex:0 0 auto 只会长到内容高度，下面留一大块灰。 */
+.cols .col.assets-col > .audio-lib { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline dotted; }
+.link-btn:hover { color: var(--accent-strong, var(--accent)); }
+.lib-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-sub { font-size: 11px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pool-row .lib-name { color: var(--accent); }
+
+/* ── 轮播池表格：一条一行，行内可编辑 / 插变量 / 删除 ── */
+.pool-view-select {
+  height: 32px;
+  min-width: 84px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  /* 别写死 #fff：深色主题下白底 + 浅色字会看不见，展开的原生下拉也跟着变成白底
+     （Chromium 的下拉弹层用 select 自己的底色）。统一走主题变量。 */
+  background: var(--surface);
+  color: var(--text);
+}
+/* 文本视图：整份话术就是一个多行输入框（2026-11-29 用户要求） */
+.pool-textarea {
+  flex: 1 1 auto;
+  min-height: 320px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.9;
+  resize: vertical;
+  white-space: pre-wrap;
+}
+.pool-table { flex: 1; min-height: 180px; max-height: none; }
+.pool-table .pool-grid { table-layout: fixed; }
+.pool-table table.grid thead th { padding: 7px 8px; }
+.pool-table table.grid tbody td { padding: 5px 8px; }
+.pool-table .row-input { width: 100%; height: 30px; padding: 0 9px; }
+.pool-table .row-input.audio-text { color: var(--text-dim); background: var(--surface-3); cursor: default; }
+.pool-table .row-ops { white-space: nowrap; vertical-align: middle; }
+/* 行内操作：三个小图标按钮（上移 / 下移 / 删除）排成一行 —— 全局 .icon-btn 是 display:grid（块级），这里必须改成 inline-grid，否则会竖着堆三行 */
+.pool-table .row-ops .icon-btn { display: inline-grid; vertical-align: middle; width: 24px; height: 24px; border-radius: 5px; margin-right: 3px; color: var(--muted); }
+.pool-table .row-ops .icon-btn:last-child { margin-right: 0; }
+.pool-table .row-ops .icon-btn svg { width: 13px; height: 13px; }
+.pool-table .row-ops .icon-btn:hover:not(:disabled) { color: var(--text); }
+.pool-table .row-ops .icon-btn:disabled { opacity: .3; cursor: default; }
+.pool-table .row-ops .icon-btn:disabled:hover { background: transparent; border-color: var(--border); color: var(--muted); }
+.pool-table .row-ops .icon-btn.del:hover:not(:disabled) { background: var(--err-weak); border-color: var(--err); color: var(--err); }
+/* 每行音频图标：文本图标（还没音频）低调，播放图标（已有音频）用主色 —— 一眼看出哪几句开播能直接放 */
+.pool-table .audio-ico { display: inline-grid; vertical-align: middle; width: 24px; height: 24px; border-radius: 5px; color: var(--muted); opacity: .75; }
+.pool-table .audio-ico svg { width: 13px; height: 13px; }
+.pool-table .audio-ico.ready { color: var(--accent); opacity: 1; }
+.pool-table .audio-ico:hover:not(:disabled) { opacity: 1; background: var(--surface-2); border-color: var(--border-strong); }
+.pool-table .audio-ico.ready:hover:not(:disabled) { border-color: var(--accent); }
+.pool-table .audio-ico:disabled { opacity: .25; cursor: default; }
+/* 正在试听：图标变方形停止，配色用 warn 提醒「此刻在响，点一下能停」 */
+.pool-table .audio-ico.playing { color: var(--warn); opacity: 1; }
+.pool-table .audio-ico.playing:hover:not(:disabled) { border-color: var(--warn); }
+/* 含 {变量} 的行：图标是花括号、灰着，表示「合成不了，别点」 */
+.pool-table .audio-ico.variable { color: var(--muted); opacity: .6; cursor: help; }
+.pool-table .audio-ico.variable:hover:not(:disabled) { opacity: .85; border-color: var(--border-strong); }
+/* 视频列：点了生成数字人视频，生成期间脉冲 */
+.pool-table .video-ico { display: inline-grid; vertical-align: middle; width: 24px; height: 24px; border-radius: 5px; color: var(--muted); opacity: .75; }
+.pool-table .video-ico svg { width: 13px; height: 13px; }
+.pool-table .video-ico:hover:not(:disabled) { opacity: 1; background: var(--surface-2); border-color: var(--border-strong); }
+.pool-table .video-ico:disabled { opacity: .25; cursor: default; }
+.pool-table .video-ico.busy { color: var(--accent); opacity: 1; animation: pool-video-pulse 1s ease-in-out infinite; }
+@keyframes pool-video-pulse { 50% { opacity: .35; } }
+
+/* ── 面板瘦身：合成条贴在编辑器头顶；字段两列 ── */
+/* 「合成」不再是独立面板：一行工具条，紧挨着它作用的对象（这份话术的正文） */
+.synth-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 2px 0 8px; padding: 5px 8px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px;
+}
+.synth-bar .bar-sep { width: 1px; height: 16px; background: var(--border-strong); flex: none; }
+.synth-bar .save-audio-chk { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
+.synth-bar .save-audio-chk input { margin: 0; }
+.synth-bar .synth-hint { min-width: 0; text-align: right; }
+.inline-field { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.inline-field input { width: 64px; height: 26px; padding: 0 6px; text-align: center; }
+.form-grid.dense { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+
+/* ── 音频话术文件编辑器 ── */
+/* 220px 是之前「一屏装不下」的主要来源之一：右列还有素材库面板，编辑器让 50px 出来 */
+.content-editor { flex: 1; min-height: 240px; width: 100%; }
+
+/* ── 生成 / 改写：两个提示词并排，任何窗口宽度都保持两列（2026-12 不再堆叠） ── */
+.gen-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.gen-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gen-col > .lbl { font-size: 11.5px; color: var(--muted); }
+.gen-col > textarea { width: 100%; }
+.gen-output { width: 100%; margin-top: 10px; }
+
+
+/* ── 页内 tab ── */
+/* 轮播池 tab 右栏只有 400px：两个提示词上下排，挤成两列会窄到看不见 */
+.gen-grid.compact { grid-template-columns: minmax(0, 1fr); }
+
+/* 工具条按钮多了就换行，不把按钮挤成小方块 */
+.pool-toolbar { flex-wrap: wrap; row-gap: 6px; }
+
+.col-side { width: var(--side-w, 400px); flex: none; }
+/* 生成中：标题右侧转一圈（不占地方、也不写一堆进度文字） */
+.gen-spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: gen-spin .7s linear infinite;
+}
+@keyframes gen-spin { to { transform: rotate(360deg); } }
+.gen-err {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--err);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: help;
+}
+.gen-col-side { width: 400px; flex: none; }
+/* 音频生成的四个按钮收在右下角；提示文字贴左边 */
+.gen-actions { justify-content: flex-end; margin-top: auto; flex-wrap: wrap; row-gap: 6px; }
+/* 面板撑满左栏高度：话术内容跟着长，按钮自然落到右下角 */
+.gen-col-side { height: 100%; }
+/* 选择器要压过 .col.stack > .panel { flex:none }（3 个类），否则面板还是只有内容高度 */
+.col.gen-col-side > .gen-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.gen-col-side .gen-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.gen-col-side .gen-output { flex: 1 1 auto; min-height: 120px; }
+
+/* ── 轮播池右栏（轮播控制 + 话术生成 / 改写）：左边「肚脐」拉手拖动改列宽，
+   提示词输入框加高（2026-12 用户要求） ── */
+/* 列间距交给 12px 宽的拉手，视觉上还是原来那 12px */
+.cols.pool-cols { gap: 0; }
+.side-splitter {
+  flex: none;
+  width: 12px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.side-splitter-grip {
+  width: 4px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: .85;
+  transition: background .12s var(--ease), height .12s var(--ease), opacity .12s var(--ease);
+}
+.side-splitter:hover .side-splitter-grip,
+.side-splitter:focus-visible .side-splitter-grip { background: var(--accent); height: 60px; opacity: 1; }
+.side-splitter:active .side-splitter-grip { background: var(--accent); height: 76px; opacity: 1; }
+/* 面板里的「话术生成 / 改写」吃掉右栏剩下的高度：窗口高时提示词框跟着长，
+   默认至少 200px（全局规则只有 74px）；放不下时右栏照常自己滚 */
+.col.stack.pool-side > .gen-panel { flex: 1 0 auto; min-height: 0; display: flex; flex-direction: column; }
+.col.stack.pool-side > .gen-panel > .gen-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.col.stack.pool-side > .gen-panel .gen-grid { flex: 1 1 auto; min-height: 0; }
+.col.stack.pool-side > .gen-panel .gen-col { min-height: 0; }
+.col.stack.pool-side .gen-prompt { flex: 1 1 auto; min-height: 200px; }
+
+/* 轮播池表格：窗口再窄也保留最小列宽，横向滚动，而不是把输入框压扁 */
+.pool-table { overflow-x: auto; }
+.pool-table .pool-grid { min-width: 620px; }

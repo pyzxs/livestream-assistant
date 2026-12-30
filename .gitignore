@@ -1,0 +1,79 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+/build/
+*.spec
+
+# ===== 前端依赖与构建输出 =====
+node_modules/
+gui/node_modules/
+gui/dist/
+gui/release/
+gui/.vite/
+*.tsbuildinfo
+
+# ===== 打包产物（保留 release/ 下的打包脚本 .py）=====
+release/build/
+release/dist/
+release/win-unpacked/
+release/win-unpacked.stale-*/
+release/.npm-cache/
+release/.eb-cache/
+release/.electron-cache/
+release/.cache/
+release/.tmp/
+release/*.spec
+release/builder-debug.yml
+release/builder-effective-config.yaml
+release/SHA256SUMS.txt
+release/*.exe
+release/*.zip
+release/*.7z
+release/*.blockmap
+
+# ===== 下载的第三方运行时（保留 LICENSE / NOTICE）=====
+vendor/ffmpeg/ffmpeg.exe
+vendor/ffmpeg/ffplay.exe
+vendor/ffmpeg/*.zip
+
+# ===== 本地运行数据与日志 =====
+data/
+logs/
+app.log
+crash.log
+*.log
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# ===== 环境变量与本地配置 =====
+.env
+.env.*
+!.env.example
+
+# ===== 系统与编辑器 =====
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+.idea/
+.vscode/
+*.code-workspace
+
+# ===== 本地临时文件 =====
+*.tmp
+*.bak
+.tmp/

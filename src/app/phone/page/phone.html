@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#14161a" />
+<meta name="format-detection" content="telephone=no" />
+<title>手机摄像头 · 直播助手</title>
+<link rel="stylesheet" href="/phone-static/phone.css?v={{CSS_V}}" />
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="t">手机摄像头</div>
+    <div class="s" id="status" aria-live="polite">正在准备…</div>
+  </header>
+
+  <!-- 取景框：竖屏时按 9:16 撑满，横屏时按 16:9 铺开（CSS 里两套比例） -->
+  <div id="stage" class="idle">
+    <video id="v" playsinline muted autoplay></video>
+    <div id="hint" class="hint">
+      <strong>点下面的「开始共享」</strong>
+      <span>手机画面会实时出现在电脑的直播画布上</span>
+    </div>
+  </div>
+
+  <div id="bar">
+    <button id="btnStart" class="btn primary" type="button">开始共享</button>
+    <button id="btnStop" class="btn" type="button" hidden>停止</button>
+    <button id="btnFlip" class="btn" type="button" hidden>切换镜头</button>
+    <button id="btnTorch" class="btn" type="button" hidden>手电筒</button>
+    <label class="sel" title="画质：越高越清楚，也越费流量和电">
+      <select id="quality" aria-label="画质">
+        <option value="smooth">省电 540p</option>
+        <option value="hd" selected>高清 720p</option>
+        <option value="full">超清 1080p</option>
+      </select>
+    </label>
+  </div>
+
+  <ul id="tips" class="tips">
+    <li>共享时别锁屏、别切到别的 App：浏览器一切后台就会掐掉摄像头。</li>
+    <li>手机和电脑要在同一个 WiFi（访客网络会隔离设备，连不上）。</li>
+    <li>第一次打开会提示「不安全」：点「高级 → 继续前往」即可，这是本机自签的证书。</li>
+  </ul>
+</div>
+<script src="/phone-static/phone.js?v={{JS_V}}"></script>
+</body>
+</html>

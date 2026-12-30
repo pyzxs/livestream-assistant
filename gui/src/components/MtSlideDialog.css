@@ -1,0 +1,169 @@
+/* 没有左侧分节：.cam-main 直接占满弹窗正文。
+   2026-12 用户：「幻灯片素材弹窗宽度变小」——壳子沿用视频那张，但去掉左栏后 880 太宽，
+   收窄到 760 仍放得下 4 列卡片 + 252 的右侧预览列。 */
+.mt-slidedlg { width: min(760px, 100%); }
+.sl-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sl-toolbar .btn.small {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+  display: inline-grid;
+  place-items: center;
+}
+.sl-toolbar label.btn.file { position: relative; cursor: pointer; }
+.sl-toolbar label.btn.file > input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.sl-toolbar label.btn.file.dis { opacity: .55; cursor: progress; }
+.sl-toolbar .grow { flex: 1 1 auto; min-width: 8px; }
+.sl-count { font-size: 11.5px; color: var(--muted); margin-left: 4px; }
+/* 工具栏右侧的全局项：模式 / 循环（原来「播放设置」里那两项并到这一行） */
+.sl-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sl-opt select {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  max-width: 112px;
+}
+.sl-opt input[type="checkbox"] { accent-color: var(--accent); }
+.sl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  align-content: start;
+  max-height: 340px;
+  overflow: auto;
+  padding: 2px;
+}
+/* 图片卡片：缩略图 + 标题 + 左上角序号；选中态用主题色描边 */
+.sl-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2, rgba(255, 255, 255, .02));
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.sl-card:hover { border-color: var(--border-strong, rgba(255, 255, 255, .2)); background: var(--field); }
+.sl-card.on {
+  border-color: var(--accent);
+  background: var(--accent-weak, rgba(139, 92, 246, .14));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.sl-card-thumb {
+  width: 100%;
+  /* 卡片也要看整张图：contain 不裁切（16:10 里竖图会被裁掉头和脚），
+     用 4:3 的框 + 深色底，竖图完整显示、横图也放得下 */
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 5px;
+  display: block;
+  background: #0b0f14;
+}
+.sl-card-title {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 2px;
+}
+.sl-card.on .sl-card-title { color: var(--text); }
+.sl-card-no {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .55);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 右侧：预览 + 选中那张的「这张图片的设置」表单（点卡片才出现） */
+.mt-slidedlg .cam-side { flex: 0 0 252px; }
+.mt-slidedlg .cam-prev { height: 180px; background: #0b0f14; }
+.sl-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.sl-detail .insp-row { gap: 6px; }
+.sl-detail .insp-row .k { flex: 0 0 40px; }
+.sl-detail input[type="text"],
+.sl-detail input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.sl-detail :deep(.sts) { flex: 1 1 auto; min-width: 0; }
+.sl-detail :deep(.sts-btn) { height: 26px; font-size: 12px; }
+/* 预览 + 右侧竖排图标操作：更改 / 上移 / 下移 / 删除（2026-12 用户：「在预览图片右侧，竖着一列显示」） */
+.sl-preview-row { display: flex; align-items: stretch; gap: 8px; }
+.sl-preview-row .cam-prev { flex: 1 1 auto; min-width: 0; height: 180px; }
+.sl-img-ops {
+  flex: 0 0 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.sl-ico {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2, rgba(255, 255, 255, .02));
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.sl-ico:hover:not(:disabled) {
+  background: var(--field);
+  color: var(--text);
+  border-color: var(--border-strong, rgba(255, 255, 255, .2));
+}
+.sl-ico:disabled { opacity: .35; cursor: not-allowed; }
+.sl-ico.danger:hover:not(:disabled) { color: #ff6b81; border-color: #ff6b81; background: rgba(255, 77, 79, .08); }
+.sl-ico :deep(svg) { width: 15px; height: 15px; display: block; pointer-events: none; }
+.sl-ico.dis { opacity: .45; cursor: progress; }
+/* 预览：图片用绝对定位铺满预览框，object-fit 才有确定的盒子可按 contain 完整显示。 */
+.sl-prev { position: relative; display: block; }
+.sl-prev .sl-prev-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}

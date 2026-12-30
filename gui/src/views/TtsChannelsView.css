@@ -1,0 +1,594 @@
+.vc-cols {
+  display: grid;
+  grid-template-columns: clamp(220px, 23%, 300px) minmax(0, 1fr);
+  gap: 12px;
+  /* 两列都拉到同一高度：右栏内部滚动，左栏列表区吃掉剩余高度，
+     页面底部不再留一块灰色空白（用户 2026-12：「声音克隆设置界面下面有空白」）。 */
+  align-items: stretch;
+  height: calc(100vh - 194px);
+}
+
+.mps-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+.mps-side-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mps-search {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.mps-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mps-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  /* 右侧统一留出 26px 给行尾的 ×：只有自定义服务商有那个按钮，
+     以前它占正常流（opacity:0 但仍在布局里），把「本地 / ON」整列挤左了 18px，
+     和其它行对不上（用户 2026-12「未对齐」）。现在 × 绝对定位，所有行的徽标列一致。 */
+  padding: 7px 26px 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.mps-item:hover {
+  background: var(--surface-2);
+}
+/* 用户自己加的服务商：悬停时行尾给一个 ×；内置服务商没有这个按钮（用户 2026-12「我要删除这个测试服务商」） */
+.mps-del {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity .12s ease, background .12s ease, color .12s ease;
+}
+.mps-del svg {
+  width: 11px;
+  height: 11px;
+}
+.mps-item:hover .mps-del {
+  opacity: 1;
+}
+.mps-del:hover {
+  color: var(--err);
+  background: var(--err-weak);
+}
+.mps-item.active {
+  background: var(--accent-weak);
+  border-color: var(--accent-2);
+  color: var(--text);
+}
+.mps-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mps-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.mps-logo.big {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+.mps-logo.small {
+  width: 17px;
+  height: 17px;
+  font-size: 10px;
+}
+.mps-mode {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .2px;
+  color: var(--muted);
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+}
+.mps-mode.cloud {
+  color: var(--accent-2);
+  background: var(--accent-weak);
+  border-color: transparent;
+}
+.mps-on {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+}
+.mps-on.on {
+  color: var(--ok);
+  background: var(--ok-weak);
+  border-color: transparent;
+}
+.mps-side-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.btn.mps-add {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  justify-content: center;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.btn.mps-add:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-weak);
+}
+.btn.mps-add .plus {
+  font-size: 13px;
+  line-height: 1;
+  transform: translateY(-.5px);
+}
+.mps-refresh {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: pointer;
+}
+.mps-refresh svg {
+  width: 14px;
+  height: 14px;
+}
+.mps-refresh:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.mps-refresh:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.mps-refresh.busy svg {
+  animation: mps-spin-db4ab682 .9s linear infinite;
+}
+.mps-main {
+  min-width: 0;
+  /* 2026-12 用户：滚动条要属于「音色列表」，不是整张右栏卡片——卡片本身不滚，
+     顶部服务商信息 / 地址密钥 / 底部状态固定，只有中间的 .mps-groups 滚。 */
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mps-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mps-title {
+  font-size: 14px;
+}
+/* 删自定义服务商的小图标：挂在标题行末尾，红字提示别再往下翻页面找 */
+.mps-head .icon-btn.danger {
+  color: var(--err);
+  border-color: rgba(239, 68, 68, .32);
+}
+.mps-head .icon-btn.danger:hover {
+  background: var(--err-weak);
+  border-color: var(--err);
+}
+.mps-lbl {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.mps-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mps-field-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mps-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.mps-input:focus {
+  outline: none;
+  border-color: var(--accent-2);
+  background: var(--surface);
+}
+.mps-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.mps-groups {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mps-groups::-webkit-scrollbar { width: 8px; }
+.mps-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mps-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.mps-group-head:hover {
+  border-color: var(--border-strong);
+}
+.mps-group-head .chev {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted);
+  transition: transform .15s ease;
+}
+.mps-group-head.closed .chev {
+  transform: rotate(-90deg);
+}
+.mps-group-name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.mps-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mps-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.mps-row.off .mps-logo {
+  opacity: .55;
+}
+.mps-row-model {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.mps-row-model.link {
+  cursor: pointer;
+  color: var(--text);
+}
+.mps-row-model.link:hover {
+  color: var(--accent);
+  text-decoration: underline dotted;
+}
+.mps-row-model .mps-row-name {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.mps-row .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.mps-row .icon-btn:disabled {
+  opacity: .45;
+  cursor: default;
+}
+.mps-row .switch .track {
+  width: 28px;
+  height: 16px;
+}
+.mps-row .switch .track::after {
+  width: 10px;
+  height: 10px;
+}
+.mps-row .switch input:checked + .track::after {
+  transform: translateX(12px);
+}
+.mps-test {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--ok-weak);
+  color: var(--text-dim);
+  border: 1px solid transparent;
+  word-break: break-word;
+}
+.mps-test .mps-test-text {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.mps-test .mps-audio {
+  height: 28px;
+  max-width: 260px;
+}
+.mps-test.bad {
+  background: var(--err-weak);
+}
+.mps-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.mps-add-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, .36);
+}
+.mps-add-dialog {
+  width: min(460px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 12px;
+}
+.mps-add-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.mps-add-dialog .field.row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.mps-add-dialog .field.row > .lbl {
+  justify-content: flex-start;
+}
+.mps-add-dialog select.mps-input {
+  appearance: auto;
+  cursor: pointer;
+}
+/* 硅基流动上传音色那扇小窗：多两行字要说明，比「添加服务商」宽一点 */
+.mps-add-dialog.mps-cloud-dlg {
+  width: min(540px, 94vw);
+}
+.mps-cloud-dlg .field.row {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+/* 录制声音那扇窗：一条电平 / 计时条 + 一个文件名，比默认弹窗宽一点 */
+.mps-add-dialog.mps-rec-dlg {
+  width: min(560px, 94vw);
+}
+.mps-rec-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.mps-rec-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+  flex: none;
+}
+.mps-rec-bar.on {
+  border-color: var(--err);
+  background: var(--err-weak);
+}
+.mps-rec-bar.on .mps-rec-dot {
+  background: var(--err);
+  animation: mps-rec-pulse 1s ease-in-out infinite;
+}
+@keyframes mps-rec-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .25; }
+}
+.mps-rec-time {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  color: var(--text);
+}
+.mps-rec-state {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mps-rec-meter {
+  flex: none;
+  width: 140px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+.mps-rec-meter > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--ok);
+  transition: width .12s linear;
+}
+.mps-rec-bar.on .mps-rec-meter > i {
+  background: var(--accent);
+}
+/* 停止后、还没保存：绿框，提示「可以试听 / 重录 / 保存」 */
+.mps-rec-bar.done {
+  border-color: var(--ok);
+  background: var(--ok-weak);
+}
+.mps-rec-bar.done .mps-rec-dot {
+  background: var(--ok);
+}
+.mps-rec-play {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.mps-rec-play audio {
+  flex: 0 0 auto;
+  height: 32px;
+  max-width: 300px;
+}
+.mps-rec-db {
+  flex: none;
+  width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mps-rec-err {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--err-weak);
+  color: var(--err);
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.mps-add-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+.mps-row-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mps-row-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0 0 4px 0;
+  padding: 10px 12px 9px 35px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.mps-row-edit-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+.mps-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.mps-textarea {
+  height: auto;
+  min-height: 52px;
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  resize: vertical;
+  font-family: inherit;
+}
+

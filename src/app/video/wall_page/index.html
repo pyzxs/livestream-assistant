@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>直播窗口</title>
+<link rel="stylesheet" href="/wall-static/wall.css?v={{CSS_V}}" />
+</head>
+<body>
+<!-- 2026-12 用户：背景可以选视频——垫在最最底层（DOM 第一个），静音循环铺满窗口 -->
+<video id="bgv" playsinline autoplay muted loop></video>
+<!-- 2026-11-28：初始视频（不接数字人时的待机循环片）——垫在最底层，队列有内容就藏起来 -->
+<video id="idle" playsinline autoplay muted loop></video>
+<canvas id="idlec"></canvas>
+<video id="dh" playsinline autoplay></video>
+<!-- 方案 B（2026-12-12）：数字人画面改成 MJPEG 时用这张 <img>（<img> 没有自动播放限制，
+     多个页面共享同一份字节流，不再各自建 WebRTC 会话）。keyGreen() 把它画到 #dhc 上，
+     和原来画 #dh 视频是同一套抠像 / 定位代码。 -->
+<img id="dhimg" alt="" />
+<canvas id="dhc"></canvas>
+<div id="dh-tip"></div>
+<video id="v" playsinline preload="auto"></video>
+<!-- 上一条队列视频的最后一帧：只在转场期间露在 #vc 下面（2026-12-26 用户：「从前一个画面到这个视频的转场」） -->
+<canvas id="vcp"></canvas>
+<canvas id="vc"></canvas>
+<!-- 直播间画布上摆的素材（图片 / 视频 / 文字）：后端 wall_state.canvasLayers 每 3 秒同步。
+     #scn-stage 是「画布舞台」：按 canvasFrame 的宽高比在窗口里居中（窗口比画布胖就左右留边），
+     图层坐标是相对舞台的百分比，这样挂件和右侧预览才是同一个构图。 -->
+<div id="scene"><div id="scn-stage"></div></div>
+<!-- 实时消息流（2026-12 用户：「启动消息流 / 如果启动在直播窗口显示实时流和回复内容」）：
+     直播间顶栏「启动消息流」（video_sync.message_stream）打开时，这里才接收 /ws 的 event / reply，
+     在左下角按条贴出「谁说了什么 + 回复内容」。关着时一条都不收、一块像素都不画。
+     内容全是动态行（wall.js 的 stream 那块），这里只留一个空容器。 -->
+<div id="stream" aria-hidden="true"></div>
+<!-- 悬浮工具栏（2026-12 用户：「这个直播窗口是否可以有一个悬浮工具栏，控制这个直播窗口，
+     并且在直播间控制这个工具栏的隐藏显示呢？」）。
+     直播伴侣用「窗口捕获」抓这扇窗，画在窗里的东西都会一起拍进直播间，所以这块默认
+     opacity:0 + pointer-events:none，**鼠标贴到窗口顶部一条才浮现**，2.5 秒不动自己收回去；
+     直播间顶部那个「直播窗口工具栏」开关（video_sync.wall_toolbar）一关，这里连监听都不挂。
+     按钮顺序：‹ 当前场景 › ｜ 静音 全屏 刷新 ｜ 关闭（关闭单独靠右，带 .hud-quit 悬停变红）。 -->
+<div id="hud" aria-hidden="true" role="toolbar" aria-label="直播窗口工具栏">
+  <button type="button" class="hud-btn hud-step" data-hud="prev" title="上一场：切到上一个场景">‹</button>
+  <span class="hud-scene" title="当前场景">—</span>
+  <button type="button" class="hud-btn hud-step" data-hud="next" title="下一场：切到下一个场景">›</button>
+  <i class="hud-sep"></i>
+  <!-- 显示比率滑条（2026-12-08 用户：「直播窗口，悬浮工具中这个是控制窗口显示大小的比率」
+       「自适应，25% 50% 100% 125% 150% 200%」）：
+       改的是窗口本身的大小——按「画面宽高」配的基准尺寸等比放大 / 缩小，宽高比不变；
+       100% = 基准尺寸，自适应 = 按屏幕可用区缩小（放得下就不放大）。右边写当前档位。 -->
+  <span class="hud-ratio" title="显示比率：按配置的窗口宽高等比放大 / 缩小（画面比例不变；100% = 配置尺寸）">
+    <input class="hud-ratio-range" type="range" data-hud="ratio" min="0" max="6" step="1" value="3" aria-label="显示比率" />
+    <span class="hud-ratio-label">—</span>
+  </span>
+  <i class="hud-sep"></i>
+  <button type="button" class="hud-btn" data-hud="mute" title="整扇窗静音：数字人、素材视频、背景视频一起（再点一次恢复）">静音</button>
+  <button type="button" class="hud-btn" data-hud="full" title="全屏 / 退出全屏">全屏</button>
+  <button type="button" class="hud-btn" data-hud="reload" title="刷新画面（卡住、换设备之后重连一次；不影响直播）">刷新</button>
+  <i class="hud-sep"></i>
+  <button type="button" class="hud-btn hud-quit" data-hud="close" title="关闭直播窗口">关闭</button>
+  <span class="hud-note"></span>
+</div>
+<!-- 脚本挂掉也要留证据（2026-12-12 用户：「原来数字人还能连接上，现在连不上了」）：
+     预览黑着、界面没有任何提示、服务端日志一个字都没有——只有一个可能：wall.js
+     这个 ES module 根本没跑起来（模块链接失败 / 初始化抛错），可它一句话都说不出来。
+     下面这段是**普通脚本**（不依赖任何模块），先于 module 执行：
+       · 监听 window 的 error / unhandledrejection，把消息 + 堆栈报到 /api/ui-log
+         （后端写进客户端日志，前缀 [绿幕窗口·脚本]）；
+       · 12 秒后回头看 wall.js 有没有把 window.__wallBooted 立起来，没立起来就报一条
+         「模块没跑起来」——这条能直接把「页面死了」和「连不上」分开。
+     只在真出错时发请求，正常加载一次都不打。 -->
+<!-- 静态 import 也得带版本号（2026-12-12 现场实测）：
+     wall.js 自己带 ?v=<mtime>，可它 import 的那几份模块 URL 是写死的。浏览器对没有
+     Cache-Control 的响应会按 Last-Modified 做启发式缓存，于是出现「新 wall.js + 旧
+     fx-model.js」——旧那份还没有 maskStyleOf，整个 module 链接直接失败：
+     The requested module '/wall-static/fx-model.js' does not provide an export named
+     'maskStyleOf'。整页一行 JS 都没跑：预览黑着、一个 /offer 都不发、试一句只能报
+     「数字人窗口还没连上」，界面上连个红字都没有。
+     这里用 import map 给十份模块统一挂上同一版 ?v=（{{JS_V}} 由 wall.py 每次请求现填，
+     取的是 wall_page 目录里最新的修改时间）：旧副本的 URL 对不上，就不可能再被命中。
+     后端那边 /wall-static 也改成了 no-cache（main.py FrontendStatic no_store=True），双保险。 -->
+<script type="importmap">
+{
+  "imports": {
+    "/wall-static/stage-model.js": "/wall-static/stage-model.js?v={{JS_V}}",
+    "/wall-static/fx-model.js": "/wall-static/fx-model.js?v={{JS_V}}",
+    "/wall-static/media-source.js": "/wall-static/media-source.js?v={{JS_V}}",
+    "/wall-static/viewport-fit.js": "/wall-static/viewport-fit.js?v={{JS_V}}",
+    "/wall-static/hud-model.js": "/wall-static/hud-model.js?v={{JS_V}}",
+    "/wall-static/hud-display.js": "/wall-static/hud-display.js?v={{JS_V}}",
+    "/wall-static/wall-hud.js": "/wall-static/wall-hud.js?v={{JS_V}}",
+    "/wall-static/stream-overlay.js": "/wall-static/stream-overlay.js?v={{JS_V}}",
+    "/wall-static/dh-audio.js": "/wall-static/dh-audio.js?v={{JS_V}}",
+    "/wall-static/play-volume.js": "/wall-static/play-volume.js?v={{JS_V}}"
+  }
+}
+</script>
+<script src="/wall-static/wall-boot.js?v={{JS_V}}"></script>
+<!-- wall.js 是 ES module：顶部 import /wall-static/stage-model.js（画布 / 挂件 / 编辑器预览共用的显隐判定） -->
+<script type="module" src="/wall-static/wall.js?v={{JS_V}}"></script>
+</body>
+</html>

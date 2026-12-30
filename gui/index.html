@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>直播助手</title>
+    <script>
+      /* 首帧定主题：<script type="module"> 是 defer 的，等它跑起来之前 <html> 上还没有
+         data-theme，上次选了夜间的用户会先闪一帧白底（窗口底色已经是深色，白得更扎眼）。
+         这里在 <head> 里同步先按本地缓存把主题定下来，登录页和主界面共用同一份缓存。 */
+      (function () {
+        try {
+          var t = String(localStorage.getItem('livestreamTheme') || '').trim().toLowerCase();
+          document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

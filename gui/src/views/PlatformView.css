@@ -1,0 +1,111 @@
+/* 直播间信息：一格一个字段、各占整行（通信方式在最上，之后是 Cookie 和直播间地址）；
+ * 说明文字统一挂在所属输入框下面。伴侣那一栏沿用同一个网格，所以保留两列定义给窄字段并排用 */
+.info-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 10px 14px;
+  align-items: start;
+}
+.info-grid > .field,
+.info-grid > .hint { min-width: 0; }
+.info-grid > .span2 { grid-column: 1 / -1; }
+/* 字段下面的小字说明：离输入框近一点，别让一整块空白把人隔开 */
+.info-grid .tip { margin-top: 5px; line-height: 1.5; }
+
+/* 「登录 Cookie」标题行：左边标题 + 状态徽标，右边那个「保留浏览器」开关靠右对齐
+   （.field > .lbl 原本是单行省略，这里改成 flex 并放开 overflow，否则开关会被裁掉） */
+.cookie-lbl { display: flex; align-items: center; gap: 10px; overflow: visible; }
+.cookie-lbl .lbl-main { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cookie-lbl .cookie-keep { margin-left: auto; flex: none; }
+
+/* Cookie 单行输入：等宽字，整段很长时靠横向滚动，不再把面板撑高（多行粘贴由 normalizeCookie 折成一行） */
+.cookie-input {
+  line-height: 1.5;
+  text-overflow: ellipsis;
+}
+/* 报错行：贴在「开始监听」上面、整行左对齐。长文案（伴侣路径 + WinError）要能自己折行，
+ * 所以不给 max-width、也不右对齐——那种写法会把它挤成按钮行右边窄窄的一列 */
+.source-error { margin-top: 10px; line-height: 1.5; word-break: break-word; }
+.source-error.err-line { color: var(--err); }
+/* 「游客身份收不到礼物」：用琥珀色而不是红色 —— 采集本身是通的，只是抖音不推礼物，
+   用红色会让主播以为监听挂了 */
+.gift-warn { color: var(--warn); font-weight: 500; }
+/* 直播伴侣那一栏的结论行：失败（找不到 exe / 端口没开 / 被伴侣封锁）要显眼，
+ * 但同样别右对齐贴边 */
+.companion-box .err-line { color: var(--err); }
+.companion-box .row .grow { min-width: 220px; }
+.companion-box .row .companion-port { max-width: 140px; }
+/* 直播中这颗按钮插进来之后，标题栏右侧多一格：窄窗口允许换行，别把「实时消息流」挤出面板 */
+.msg-actions { flex-wrap: wrap; row-gap: 6px; }
+/* 「最多保留 N 条」的行数输入框：贴着标题栏的小控件（上限交给用户自己改），
+   宽度比全局 input[type=number] 的 78px 收窄，别把旁边的「清空」按钮挤走 */
+.rows-set { display: inline-flex; align-items: center; gap: 4px; }
+.rows-set .rows-input { width: 62px; height: 22px; padding: 0 4px; flex: none; }
+/* 「显示窗口 / 隐藏窗口」：跟「直播间」页那颗「直播窗口」一个样式（小圆点表示窗口开着没开） */
+.btn.small.wall-toggle { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.wall-toggle .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
+.wall-toggle.on { color: var(--accent); }
+.wall-toggle.on .dot { background: var(--accent); }
+/* 折叠按钮：贴着标题栏右侧的徽章，收起时标题里补一句「平台 · 状态」当摘要 */
+.btn.small.access-toggle { flex: none; height: 22px; padding: 0 8px; gap: 3px; }
+.access-toggle .ico { display: inline-flex; align-items: center; }
+.access-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.panel.access-collapsed { padding-bottom: 14px; }
+/* 「事件」列：把聊天 / 礼物 / 点赞 / 关注这些类型单独给一列（用户：「内容前面增加一列，事件」）。
+ * 原来类型只体现在 chip 计数和行底色上，一行行扫下来分不清「为主播点赞 ×4」是一句弹幕还是点赞事件。
+ * 用一排小胶囊，颜色只做区分、不抢内容列的视线。 */
+.ev {
+  display: inline-block; padding: 0 7px; border-radius: 999px;
+  font-size: 11px; line-height: 18px; white-space: nowrap;
+  color: var(--text-dim); background: var(--surface-3); border: 1px solid transparent;
+}
+.ev-chat { color: var(--text-dim); background: var(--surface-3); }
+.ev-gift { color: #b4740a; background: var(--warn-weak); }
+.ev-like { color: #d6336c; background: rgba(214, 51, 108, .1); }
+.ev-social { color: var(--info); background: var(--info-weak); }
+.ev-member { color: var(--ok); background: var(--ok-weak); }
+.ev-fansclub { color: var(--accent); background: var(--accent-weak); }
+.ev-room_stats, .ev-online_stats, .ev-emoji { color: var(--text-dim); background: var(--surface-3); }
+/* 「AI 回复」列比内容弱一档：回复是从播报队列回填的，别抢弹幕原文的视线 */
+.cell-reply { color: var(--text-dim); }
+/* 回复可能是一整句：最多两行，超出省略，全文在 title 里 */
+.reply-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.45;
+}
+/* 音频 / 视频回复：念的是素材不是文字，列里只标「音频回复」「视频回复」，
+ * 素材名 / 原话放在 title 里（鼠标悬停能看到），不然一列里全是文件名看不出是回复。 */
+.reply-media { color: var(--info); font-weight: 600; }
+/* 播报没开始时的预览回复：标一下「未播报」，别让人以为已经念出去了 */
+.reply-tag {
+  display: inline-block; margin-left: 6px; padding: 0 5px; vertical-align: 1px;
+  font-size: 10px; line-height: 15px; border-radius: 999px;
+  color: #b4740a; background: var(--warn-weak); border: 1px solid rgba(245, 158, 11, .3);
+  white-space: nowrap;
+}
+/* 「直播间信息」标题后的 ? 按钮 + 点开的说明浮层：常驻的一行提示换成一个小图标 */
+.sec-title { position: relative; }
+.tip-btn {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0;
+  flex: none; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer;
+}
+.tip-btn:hover, .tip-btn.on { color: var(--accent); }
+.tip-btn .ico, .tip-btn svg { display: block; width: 14px; height: 14px; }
+.tip-pop {
+  position: absolute; left: 0; top: calc(100% + 8px); z-index: 30;
+  display: block; width: min(460px, 88vw); padding: 10px 12px 9px;
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow-2);
+  font-size: 11.5px; font-weight: 400; line-height: 1.65; color: var(--text-dim);
+}
+.tip-pop-hd { margin-bottom: 4px; font-weight: 600; color: var(--text); }
+.tip-pop-bd { white-space: normal; }
+.tip-pop-x {
+  margin-top: 8px; height: 22px; padding: 0 9px; font-size: 11px; cursor: pointer;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text-dim);
+}
+.tip-pop-x:hover { background: var(--surface-3); color: var(--text); }
