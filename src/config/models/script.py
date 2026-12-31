@@ -94,36 +94,35 @@ class RealtimeScriptConfig(BaseModel):
 
 
 # ── 直播源 ──
-# 抖音的四种侦听方式（界面上「抖音」页的「监听方式」下拉里选，值落在
+# 抖音的两种侦听方式（界面上「抖音」页的「监听方式」下拉里选，值落在
 # sources.douyin.listen_mode，抖音 / 抖音（网页）两个页共用这一份）：
 #   线路1 hook            → sources/douyin_web.py（网页里注入 JS Hook 读消息对象）
 #   线路2 wss             → sources/douyin.py（旁路直播间 websocket 解 protobuf）
-#   线路3 companion       → sources/douyin_companion.py（自己带调试端口拉起直播伴侣，抓 WSS 帧）
-#   线路4 companion_hook  → sources/douyin_companion.py（连已就绪的调试端口，在伴侣页面注入 Hook）
-LISTEN_MODES: tuple[str, ...] = ("hook", "wss", "companion", "companion_hook")
+LISTEN_MODES: tuple[str, ...] = ("hook", "wss")
 
 LISTEN_MODE_LABELS: dict[str, str] = {
-    "hook": "线路1 · 页面 JS Hook",
-    "wss": "线路2 · 网页 WSS 拦截",
-    "companion": "线路3 · 直播伴侣调试端口",
-    "companion_hook": "线路4 · 直播伴侣页面 Hook",
+    "hook": "页面 JS Hook",
+    "wss": "网页 WSS 拦截",
 }
 
 # 老配置里的历史值：别让它把整份配置变成校验错误。
-# web 是线路1 的旧名；desktop / companion_patch 是已下线的 mitmproxy、改伴侣 index.js 两条路线，
-# 现在都换成「伴侣调试端口 + 页面 Hook」（线路4）——同样拿 webcast 事件，但不装证书、不改安装文件。
+# web 是线路1 的旧名；desktop / companion_patch / companion / companion_hook 是已下线的
+# mitmproxy、改伴侣 index.js、直播伴侣调试端口 / 页面 Hook 几条路线，统一折到线路1。
 LEGACY_LISTEN_MODES: dict[str, str] = {
     "web": "hook",
-    "desktop": "companion_hook",
-    "companion_patch": "companion_hook",
+    "desktop": "hook",
+    "companion_patch": "hook",
+    "companion": "hook",
+    "companion_hook": "hook",
 }
 
 
 def normalize_listen_mode(value: Any) -> str:
-    """把任意来源的 listen_mode 归一成四种之一；空值 / 未知值一律回落到线路1。"""
+    """把任意来源的 listen_mode 归一成两种之一；空值 / 未知值一律回落到线路1。"""
     key = str(value or "").strip().lower()
     key = LEGACY_LISTEN_MODES.get(key, key)
     return key if key in LISTEN_MODES else LISTEN_MODES[0]
+
 
 
 # 视频号的两种通信方式（界面「通信方式」下拉，值落在 sources.shipinhao.listen_mode）：

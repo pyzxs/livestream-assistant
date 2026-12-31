@@ -169,9 +169,6 @@
               <select v-model="playMode" title="改写只对纯文本行生效：这一行已经有音频 / 视频时直接播素材，不会被改写">
                 <option v-for="o in playModes" :key="o.value" :value="o.value" :disabled="o.value !== 0 && !rewriteAvailable">{{ o.label }}</option>
               </select>
-              <span v-if="!rewriteAvailable" class="hint" style="margin-top:4px">
-                当前轮播池没有纯文本行（都带音频 / 视频）：改写不会生效，直接播素材。
-              </span>
             </div>
           </div>
           <!-- 泛化提示词只有「原话术改写」用得上：普通播放 / 新话术改写时藏起来，别占着一屏高度 -->
@@ -206,7 +203,13 @@
 
         <!-- 语音生成：结果直接追加进轮播池（不折叠，一直露出来） -->
         <div class="panel gen-panel">
-          <span class="panel-title">话术生成 / 改写</span>
+          <span class="panel-title">
+            话术生成 / 改写
+            <!-- 生成按钮挪到标题栏右侧（和「音频生成」面板一致），别再压在文本框下面 -->
+            <span class="actions">
+              <button class="btn small primary icon-only" :disabled="genBusy" :title="genBusy ? '正在生成话术…' : '生成话术：按提示词让模型写一段，切句后追加到轮播池'" :aria-label="genBusy ? '处理中' : '生成话术'" @click="genScript" v-html="ICON.wand"></button>
+            </span>
+          </span>
           <div class="gen-body">
           <div class="gen-grid compact">
             <div class="gen-col">
@@ -219,11 +222,7 @@
               ></textarea>
             </div>
           </div>
-          <div class="btnrow" style="margin-top:10px">
-            <button class="btn primary icon-only" :disabled="genBusy" :title="genBusy ? '正在生成话术…' : '生成话术：按提示词让模型写一段，切句后追加到轮播池'" :aria-label="genBusy ? '处理中' : '生成话术'" @click="genScript" v-html="ICON.wand"></button>
-            <span class="grow"></span>
-            <span v-if="genMsg" class="hint" :style="genErr ? 'color: var(--err)' : ''">{{ genMsg }}</span>
-          </div>
+          <div v-if="genMsg" class="hint" style="margin-top:8px" :style="genErr ? 'color: var(--err)' : ''">{{ genMsg }}</div>
           <div class="hint" style="margin-top:8px">
             生成结果会按每行最多 {{ MAX_ROW_CHARS }} 字切句、识别【场景】标题，追加到轮播池末尾。
           </div>

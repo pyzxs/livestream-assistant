@@ -139,6 +139,18 @@ async def video_wall_state() -> dict[str, Any]:
     return {"ok": True, "state": runtime.video.wall_state()}
 
 
+@router.get("/video/wall/layout")
+async def video_wall_layout() -> dict[str, Any]:
+    """固定虚拟舞台 + 槽位模板 + 绑定（按需补拉，WS 的 wall_layout 事件丢了也不怕）。"""
+    return {"ok": True, "layout": runtime.video.wall_layout()}
+
+
+@router.get("/video/wall/playback")
+async def video_wall_playback() -> dict[str, Any]:
+    """本地 cue 时间线要的播放计划 + 服务端时钟锚点（按需补拉）。"""
+    return {"ok": True, "plan": runtime.video.wall_playback()}
+
+
 @router.post("/video/wall/scene")
 async def video_wall_scene(payload: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     """直播窗口悬浮工具栏切场景（‹ 上一场 / › 下一场）。

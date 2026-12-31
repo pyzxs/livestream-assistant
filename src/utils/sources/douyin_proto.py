@@ -17,8 +17,7 @@ FileDescriptor，用 `_ref/dump_live_proto.py` 把每条消息的字段名/编�
 - EmojiChatMessage: 2=user, 3=emojiId, 5=defaultContent
 - ControlMessage: 2=status（3=直播结束）
 
-网页版（sources/douyin.py 的 CDP 旁路）和直播伴侣版（sources/douyin_companion.py）
-用的是同一套 webcast 协议，所以共用这一个解析器。
+网页版（sources/douyin.py 的 CDP 旁路）用的是这套 webcast 协议，由这个解析器处理。
 """
 from __future__ import annotations
 

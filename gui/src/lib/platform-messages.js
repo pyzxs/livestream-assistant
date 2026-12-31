@@ -169,7 +169,7 @@ export function usePlatformMessages({ state, getPath, setPath, clockOf }) {
      * 直接不占一行；计数也不加，免得 chip 数字和表格行数对不上。 */
     if (!String(text).trim()) return;
     /* 最后一道去重：同类型 + 同人 + 同内容在 6 秒内只留一行。
-     * 后端已经在 emit 里做跨通道去重（Hook / DOM / 线路4），这里再兜一层，
+     * 后端已经在 emit 里做跨通道去重（Hook / DOM / WSS），这里再兜一层，
      * 因为「消息不能重复」是硬要求——任何一条链路抽风都不该让屏幕上的话刷两遍。 */
     if (isRepeatMsg(ev.kind, ev.user || '', text)) return;
     kindStats[ev.kind] = (kindStats[ev.kind] || 0) + 1;

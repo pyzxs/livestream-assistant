@@ -31,23 +31,13 @@ Handler = Callable[[LiveEvent], Awaitable[None]]
 DOUYIN_LINE_SOURCES: dict[str, str] = {
     "hook": "douyin_web",                    # 线路1
     "wss": "douyin",                         # 线路2
-    "companion": "douyin_companion",         # 线路3
-    "companion_hook": "douyin_companion_hook",  # 线路4
 }
 
 # 键 → (显示名, 说明)
 SOURCE_INFO: dict[str, tuple[str, str]] = {
     "mock": ("演示数据", "本地生成的假弹幕，用来验证播报链路"),
-    "douyin": ("抖音（网页 · 线路2）", "旁路直播间 websocket 解 protobuf，无头浏览器采集（线路2）"),
-    "douyin_web": ("抖音（网页 · 线路1）", "注入 JS hook 页面消息对象（线路1），DOM 轮询兜底"),
-    "douyin_companion": (
-        "抖音（伴侣 · 线路3）",
-        "自起直播伴侣的调试端口，抓直播间 WSS 帧解 protobuf（线路3）",
-    ),
-    "douyin_companion_hook": (
-        "抖音（伴侣 · 线路4）",
-        "接管已用调试端口启动的直播伴侣，注入 JS hook 抓页面消息（线路4）",
-    ),
+    "douyin": ("抖音 · 网页 WSS 拦截", "旁路直播间 websocket 解 protobuf，无头浏览器采集"),
+    "douyin_web": ("抖音 · 页面 JS Hook", "注入 JS hook 页面消息对象，DOM 轮询兜底"),
     "shipinhao": ("视频号（中控台接口旁路 · 推荐）", "无头浏览器打开视频号中控台，旁路读取 live/msg 弹幕接口（DOM 兜底）"),
     "shipinhao_http": ("视频号（HTTP 直连）", "不启浏览器，用登录 Cookie 直接轮询中控台 live/msg 接口"),
     "bilibili": ("B站（协议直连）", "官方 web 弹幕 WebSocket 协议，免 Cookie 也能听，不占浏览器"),
@@ -63,8 +53,6 @@ ORDER = [
     "mock",
     "douyin",
     "douyin_web",
-    "douyin_companion",
-    "douyin_companion_hook",
     "shipinhao",
     "bilibili",
     "taobao",
@@ -105,7 +93,7 @@ def douyin_line_label(cfg) -> str:
 def resolve_build_name(cfg, name: str) -> str:
     """把界面传来的源名解析成真正要构建的源。
 
-    "douyin" 按 listen_mode 改道到线路1/2/3/4；"shipinhao" 按 listen_mode 改道到
+    "douyin" 按 listen_mode 改道到线路1/2；"shipinhao" 按 listen_mode 改道到
     web（中控台浏览器）/ http（纯 HTTP 直连）。其余源原样返回。
     老配置里抖音可能还叫 "douyin_web"（原来的「抖音（网页）」tab），同样按 listen_mode 改道。
     注意：只影响 _build()，cfg.sources.current 与 _current_name 仍是界面那个名字，
@@ -276,12 +264,6 @@ class SourceManager:
             if name == "douyin_web":
                 from src.utils.sources.douyin_web import DouyinWebSource
                 return DouyinWebSource(self.cfg, self.handler)
-            if name == "douyin_companion":
-                from src.utils.sources.douyin_companion import DouyinCompanionSource
-                return DouyinCompanionSource(self.cfg, self.handler)
-            if name == "douyin_companion_hook":
-                from src.utils.sources.douyin_companion import DouyinCompanionHookSource
-                return DouyinCompanionHookSource(self.cfg, self.handler)
             if name == "shipinhao":
                 from src.utils.sources.shipinhao import ShipinhaoSource
                 return ShipinhaoSource(self.cfg, self.handler)
@@ -541,12 +523,12 @@ class SourceManager:
         base["available"] = self.sources()
         base["active"] = self._current_name
         base["configured"] = getattr(self.cfg.sources, "current", "")
-        # 界面只有 "douyin" 一个入口，线路3/4 靠这两个字段显示到底连的是哪条路
+        # 界面只有 "douyin" 一个入口，线路1/2 靠这两个字段显示到底连的是哪条路
         if "douyin" in (self._current_name, base["configured"], self._error_source):
             base["listenMode"] = douyin_listen_mode(self.cfg)
             base["lineLabel"] = douyin_line_label(self.cfg)
             # 游客身份收不到礼物：线路1/2 都成立，接口里也给出同一句话，
-            # 前端和日志用同一份文案（线路3/4 直播伴侣自带登录态，不提示）
+            # 前端和日志用同一份文案
             if douyin_listen_mode(self.cfg) in ("hook", "wss", "visible", "guest"):
                 conf = getattr(getattr(self.cfg, "sources", None), "douyin", None)
                 hint = douyin_login.guest_gift_hint(getattr(conf, "cookie", ""))

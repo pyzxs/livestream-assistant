@@ -30,11 +30,6 @@
 /* 「游客身份收不到礼物」：用琥珀色而不是红色 —— 采集本身是通的，只是抖音不推礼物，
    用红色会让主播以为监听挂了 */
 .gift-warn { color: var(--warn); font-weight: 500; }
-/* 直播伴侣那一栏的结论行：失败（找不到 exe / 端口没开 / 被伴侣封锁）要显眼，
- * 但同样别右对齐贴边 */
-.companion-box .err-line { color: var(--err); }
-.companion-box .row .grow { min-width: 220px; }
-.companion-box .row .companion-port { max-width: 140px; }
 /* 直播中这颗按钮插进来之后，标题栏右侧多一格：窄窗口允许换行，别把「实时消息流」挤出面板 */
 .msg-actions { flex-wrap: wrap; row-gap: 6px; }
 /* 「最多保留 N 条」的行数输入框：贴着标题栏的小控件（上限交给用户自己改），

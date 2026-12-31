@@ -51,10 +51,13 @@ STREAM_FILE = WALL_DIR / "stream-overlay.js"
 DH_AUDIO_FILE = WALL_DIR / "dh-audio.js"
 # 中控台「播放音量」→ 视频音量的纯计算（wall.js 顶部 import，Node 测试也直接引）
 PLAY_VOLUME_FILE = WALL_DIR / "play-volume.js"
+# 本地 cue 时间线（播放计划 + 服务端时钟锚点）与槽位双缓冲 / WAAPI 转场（2026-12 直播窗口运行时改造）
+CUE_TIMELINE_FILE = WALL_DIR / "cue-timeline.js"
+SLOT_TRANSITIONS_FILE = WALL_DIR / "slot-transitions.js"
 
 MISSING_HINT = (
     "绿幕页源码缺失：" + str(WALL_DIR)
-    + "（应有 index.html / wall.css / wall.js / wall-hud.js / stream-overlay.js / dh-audio.js / play-volume.js / stage-model.js / hud-model.js / hud-display.js）。"
+    + "（应有 index.html / wall.css / wall.js / wall-hud.js / stream-overlay.js / dh-audio.js / play-volume.js / stage-model.js / hud-model.js / hud-display.js / cue-timeline.js / slot-transitions.js）。"
     "源码运行请确认 src/app/video/wall_page/ 完整；"
     "打包版请在 build.py 里带上 --add-data src/app/video/wall_page。"
 )
@@ -111,7 +114,8 @@ def wall_page_source() -> str:
     return "\n".join(
         _read(path)
         for path in (INDEX_FILE, CSS_FILE, JS_FILE, BOOT_FILE, MODEL_FILE, HUD_MODEL_FILE, HUD_DISPLAY_FILE,
-                     HUD_UI_FILE, STREAM_FILE, DH_AUDIO_FILE, PLAY_VOLUME_FILE)
+                     HUD_UI_FILE, STREAM_FILE, DH_AUDIO_FILE, PLAY_VOLUME_FILE,
+                     CUE_TIMELINE_FILE, SLOT_TRANSITIONS_FILE)
     )
 
 

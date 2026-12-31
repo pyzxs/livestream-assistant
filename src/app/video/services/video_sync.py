@@ -12,6 +12,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import random
 import re
 import time
@@ -76,6 +78,9 @@ class VideoSync:
         # 播报队列注入的探测：下一个要播的是不是视频。绿幕窗口据此在两条视频之间保留
         # 上一帧（2026-12-25 用户：每条关键词 / 礼物视频之间都闪一下初始画面）。
         self._queue_next_video_probe: Any = None
+        # 分通道推送用：上一次发出去的布局 / 播放计划版本（没变就别重复发全量）
+        self._last_layout_sent = ""
+        self._last_playback_sent = ""
 
     def set_queue_next_video_probe(self, probe: Any) -> None:
         """让播报队列告诉窗口「下一个还是视频」（Broadcaster.queue_next_is_video）。"""
@@ -1031,6 +1036,103 @@ class VideoSync:
             return 1.0
         return max(0.0, min(2.0, value))
 
+    # 槽位模板里「位置/层级」由模板管，绑定只带内容参数
+    _LAYOUT_GEOMETRY_KEYS = ("x", "y", "w", "h", "z", "opacity")
+
+    @staticmethod
+    def _version_of(payload: Any) -> str:
+        """布局 / 播放计划的稳定短版本号（同一份内容一定是同一个版本）。"""
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+        return hashlib.sha1(raw).hexdigest()[:16]
+
+    def wall_layout(self) -> dict[str, Any]:
+        """固定虚拟舞台 + 槽位模板 + 绑定（2026-12 直播窗口运行时改造）。
+
+        以前窗口只会读 canvasLayers 这一整份「图层坐标 + 内容」；画布一动就整场重建 DOM。
+        现在拆成两层：
+        · template：舞台像素尺寸（stage）+ 每个槽位的位置/层级（slots，id 与图层一致）；
+        · bindings：槽位绑定的内容参数（去掉几何键的图层）。
+        窗口据此把 DOM 槽位稳住，只换内容时走槽位内双缓冲 / WAAPI 转场。
+        JSON 仍保持原有字段名，老窗口读 canvasLayers 也不受影响。
+        """
+        snap = self._canvas_state()
+        frame = snap.get("frame") or {}
+        stage = {
+            "width": int(frame.get("width") or 1280),
+            "height": int(frame.get("height") or 720),
+            "unit": 1000,
+        }
+        slots: list[dict[str, Any]] = []
+        bindings: list[dict[str, Any]] = []
+        for layer in (snap.get("layers") or []):
+            if not isinstance(layer, dict):
+                continue
+            lid = str(layer.get("id") or "")
+            if not lid:
+                continue
+            slot: dict[str, Any] = {"id": lid}
+            for key in self._LAYOUT_GEOMETRY_KEYS:
+                if key in layer:
+                    slot[key] = layer.get(key)
+            slots.append(slot)
+            binding = {k: v for k, v in layer.items() if k not in self._LAYOUT_GEOMETRY_KEYS}
+            bindings.append({"slot": lid, "layer": binding})
+        scene = snap.get("scene")
+        payload = {
+            "scene": scene,
+            "stage": stage,
+            "template": {
+                "id": "stage-" + str(scene or "default"),
+                "scene": scene,
+                "name": "画布场景模板",
+                "stage": stage,
+                "slots": slots,
+            },
+            "bindings": bindings,
+            "scenes": snap.get("scenes") or [],
+            "warm": snap.get("warm") or [],
+        }
+        payload["version"] = self._version_of(payload)
+        return payload
+
+    def wall_playback(self) -> dict[str, Any]:
+        """本地 cue 时间线要的播放计划（服务端只决策，窗口按 serverNow 锚点精确执行）。
+
+        plan.version 只随「播放内容 / 序号 / 循环 / next 标记」变化；serverNow 是给窗口校准
+        本地时钟的锚点，不参与版本号（否则每次心跳都会变）。cues 里 startAt 是服务端毫秒时间戳。
+        """
+        playing = self._playing and bool(self._rel)
+        now_ms = int(time.time() * 1000)
+        global_frame = _video_frame_mode(getattr(self.conf, "video_frame", "full"))
+        look_frame = getattr(self, "_queue_video_frame", "") if playing else ""
+        queue_frame = look_frame if look_frame in ("full", "contain", "avatar") else global_frame
+        queue_trans = (getattr(self, "_queue_video_trans", "none") or "none") if playing else "none"
+        cues: list[dict[str, Any]] = []
+        if playing:
+            started = getattr(self, "_started_at", 0.0) or time.time()
+            cues.append({
+                "id": "video-%d" % int(self._seq),
+                "kind": "video",
+                "seq": int(self._seq),
+                # 起播时刻（服务端时钟）：窗口用它校准后的本地时钟在 startAt 精确执行
+                "startAt": int(started * 1000),
+                "url": WALL_MEDIA_PATH + "?name=" + quote(self._rel),
+                "loop": bool(self._loop),
+                "source": str(self._source or "video"),
+                "fit": str(getattr(self.conf, "fit", "contain") or "contain"),
+                "frame": queue_frame,
+                "trans": queue_trans,
+            })
+        payload = {
+            "seq": int(self._seq),
+            "playing": playing,
+            "queueNextVideo": self._queue_next_video(),
+            "cues": cues,
+        }
+        payload["version"] = self._version_of(payload)
+        payload["serverNow"] = now_ms
+        return payload
+
     def wall_state(self) -> dict[str, Any]:
         """窗口渲染要的全部信息：放哪一段（url）、循环、音量、底色 / 背景图、序号。"""
         playing = self._playing and bool(self._rel)
@@ -1187,6 +1289,12 @@ class VideoSync:
             # 左下角那块「实时消息 + 回复」面板；消息正文本身走 /ws 的 event / reply，不进这里。
             "messageStream": bool(getattr(self.conf, "message_stream", False)),
             "canvasScenes": snap["scenes"],
+            # 布局 / 播放计划各自的版本号 + 服务端时钟锚点（2026-12 直播窗口运行时改造）：
+            # 窗口据此判断自己手上的模板 / 时间线是否过期，不一致时拉 /video/wall/layout、
+            # /video/wall/playback 补齐；serverNow 给本地时钟校准用。
+            "layoutVersion": self.wall_layout()["version"],
+            "playbackVersion": self.wall_playback()["version"],
+            "serverNow": int(time.time() * 1000),
             "plays": self._plays,
             "error": self._error,
             "checkedAt": time.time(),
@@ -1202,9 +1310,30 @@ class VideoSync:
         self._publish()
 
     def _publish(self) -> None:
-        """把播放状态推给所有界面（/ws 会把 bus 事件全量转发，绿幕窗口监听 {"type": "video"}）。"""
+        """把状态推给所有界面（/ws 会把 bus 事件全量转发）。
+
+        2026-12 用户要求：WS 推送由「每 3 秒全量状态」改成「布局变化和播放计划变化分别推送」。
+        所以这里先算状态 / 布局 / 播放计划：
+        · 布局变了 → {"type":"wall_layout", "layout":...}（模板 + 绑定，窗口稳槽位）
+        · 播放计划变了 → {"type":"wall_playback", "plan":...}（cue 时间线 + serverNow 锚点）
+        · 两样都没变（例如只有数字人在说话 / 数字人状态）→ 仍发老的 {"type":"video"} 全量状态，
+          给主界面和需要数字人字段的消费者用；布局 / 播放专用的那两类事件不再夹带全量图层。
+        """
         try:
-            bus.publish({"type": "video", "state": self.wall_state(), "status": self.status()})
+            state = self.wall_state()
+            layout = self.wall_layout()
+            plan = self.wall_playback()
+            sent = False
+            if layout["version"] != self._last_layout_sent:
+                self._last_layout_sent = layout["version"]
+                bus.publish({"type": "wall_layout", "layout": layout})
+                sent = True
+            if plan["version"] != self._last_playback_sent:
+                self._last_playback_sent = plan["version"]
+                bus.publish({"type": "wall_playback", "plan": plan})
+                sent = True
+            if not sent:
+                bus.publish({"type": "video", "state": state, "status": self.status()})
         except Exception as exc:  # pragma: no cover
             logger.debug("音画同步事件广播失败：{}", exc)
 

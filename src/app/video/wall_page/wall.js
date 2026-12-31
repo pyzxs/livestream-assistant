@@ -19,6 +19,8 @@ import { createWallHud } from '/wall-static/wall-hud.js';
 import { createStreamOverlay } from '/wall-static/stream-overlay.js';
 import { createDhAudio } from '/wall-static/dh-audio.js';
 import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
+import { createCueTimeline } from '/wall-static/cue-timeline.js';
+import { swapSlotMedia, animateSlotIn, mediaKey } from '/wall-static/slot-transitions.js';
 
 (function () {
   'use strict';
@@ -1806,6 +1808,13 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
   };
   /* 蒙版表不在这里了：值（clip-path）与主界面 MASK_PRESETS 完全同源，走 fx-model 的 maskCssOf */
   var lastCanvasLayers = [];
+  /* ── 直播窗口运行时（2026-12）：固定槽位 + 槽位内双缓冲 ──
+     舞台构图由后端模板决定（applyLayoutPayload）；同一场里图层位置 / 大小 / 层级原地更新，
+     内容变了才在槽位里换画面：旧画面留到新画面转场结束，避免黑帧。 */
+  var sceneWrapEl = null;
+  var renderedSceneId = null;
+  var slotNodes = {};          /* layerId -> { boxEl, mediaEl, mediaKey, res } */
+  var SLOT_TRANS_MS = 550;
   /* 画布的像素尺寸（wall_state.canvasFrame = 主界面「画面比率」那个框）：窗口和画布比例
      不一样时按它做 letterbox，图层百分比才和预览同一个构图 */
   var canvasFrame = null;
@@ -1984,6 +1993,7 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
     }
     it.schedule = schedule;
     schedule();
+    return it;
   }
 
   function slideAnimName(trans) {
@@ -2194,13 +2204,19 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
       media.style.top = ((100 - rh) / 2).toFixed(3) + '%';
       media.style.width = rw.toFixed(3) + '%';
       media.style.height = rh.toFixed(3) + '%';
+    } else {
+      /* 原地更新槽位时必须把旋转态残留的尺寸还原，否则转回 0° 画面还是转着时的窄条 */
+      media.style.left = '0';
+      media.style.top = '0';
+      media.style.width = '100%';
+      media.style.height = '100%';
     }
     var parts = [];
     if (rot) parts.push('rotate(' + rot + 'deg)');
     var fx = l.flipX ? -1 : 1;
     var fy = l.flipY ? -1 : 1;
     if (fx !== 1 || fy !== 1) parts.push('scale(' + fx + ',' + fy + ')');
-    if (parts.length) media.style.transform = parts.join(' ');
+    media.style.transform = parts.length ? parts.join(' ') : '';
   }
 
   /* 绿幕抠像用的 canvas 尺寸：按舞台（不是窗口）的像素算，窗口比例不对时画面才不会被拉变形。
@@ -2228,6 +2244,377 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
       if (typeof el.__livestreamBaseGain !== 'number') continue;
       setVideoGain(el, videoGainOf(playVolume, el.__livestreamBaseGain));
     }
+  }
+
+  /* 槽位 key：优先图层 id；没 id 的旧数据按类型退化，避免和别的层互相顶掉 */
+  function slotKeyOf(l) {
+    if (!l) return '';
+    return l.id == null ? ('type:' + String(l.type || 'unknown')) : String(l.id);
+  }
+
+  function sceneTextStyle(el, l, box) {
+    var unit = box.width / 1000;
+    el.textContent = String(l.text || '');
+    el.style.color = String(l.color || '#ffffff');
+    el.style.fontSize = (unit * Number(l.fontSize || 28)) + 'px';
+    el.style.fontFamily = SCENE_FONTS[l.fontFamily] || SCENE_FONTS.noto;
+    /* 描边和主界面画布同一套：-webkit-text-stroke + paint-order: stroke fill */
+    var strokeW = Number(l.strokeWidth || 0);
+    if (strokeW > 0) {
+      el.style.webkitTextStrokeWidth = (unit * strokeW) + 'px';
+      el.style.webkitTextStrokeColor = String(l.strokeColor || '#000000');
+      el.style.paintOrder = 'stroke fill';
+    } else {
+      el.style.webkitTextStrokeWidth = '';
+    }
+  }
+
+  /* 蒙版 / 位置 / 层级：外盒 .scn 的几何，原地改动时复用（每次先复位 clip / mask，删掉蒙版要能清掉） */
+  function applyLayerBox(boxEl, l, box) {
+    boxEl.style.left = Number(l.x || 0) + '%';
+    boxEl.style.top = Number(l.y || 0) + '%';
+    boxEl.style.width = Number(l.w || 10) + '%';
+    boxEl.style.height = Number(l.h || 10) + '%';
+    boxEl.style.opacity = String(l.opacity == null ? 1 : l.opacity);
+    boxEl.style.zIndex = String(Number(l.z || 1));
+    boxEl.style.clipPath = '';
+    boxEl.style.removeProperty('-webkit-mask-image');
+    boxEl.style.removeProperty('mask-image');
+    /* 蒙版（2026-12）：主界面「素材菜单 › 蒙版」，和预览同一份 fx-model。
+       圆形 / 椭圆要按「图层框的像素」算正圆（和 MtCanvasStage 的 layerBoxPx 同口径：短边取直径，
+       旋转 90°/270° 时宽高对调），羽化 > 0 再挂一条 -webkit-mask-image。 */
+    var mRot = scnRotation(l);
+    var mBoxW = Math.max(1, box.width * (Number(l.w) || 10) / 100);
+    var mBoxH = Math.max(1, box.height * (Number(l.h) || 10) / 100);
+    if (mRot === 90 || mRot === 270) { var mSwap = mBoxW; mBoxW = mBoxH; mBoxH = mSwap; }
+    var mFx = fxMask(l, { w: mBoxW, h: mBoxH });
+    if (mFx && mFx.clip) boxEl.style.clipPath = mFx.clip;
+    if (mFx && mFx.mask) {
+      boxEl.style.setProperty('-webkit-mask-image', mFx.mask);
+      boxEl.style.setProperty('mask-image', mFx.mask);
+    }
+  }
+
+  /* 素材效果 + 旋转 / 镜像：挂在「画面」上而不是外盒上（蒙版的 clip-path 在外盒，两套几何互不干扰） */
+  function applyLayerPresentation(media, l, box) {
+    var fxCss = fxFilter(l, {});
+    media.style.filter = fxCss || '';
+    applyMediaTransform(media, l, box);
+  }
+
+  /* 建一层的画面 DOM（内容 / 解码器）。res 收集这层占用的定时器与隐藏解码元素，
+     槽位换内容 / 删层时由 disposeSlotResources 统一收掉。 */
+  function createLayerMedia(l, box, holdSceneVideo, res) {
+    var el;
+    if (l.type === 'text') {
+      el = document.createElement('div');
+      el.className = 'scn-media scn-text';
+      sceneTextStyle(el, l, box);
+    } else if (l.type === 'video') {
+      if (l.keyEnabled && l.url) {
+        /* 绿幕视频：<video> 只负责解码（藏起来），画面每帧画到 canvas 上抠掉底色 */
+        var kv = document.createElement('video');
+        kv.src = String(l.url || '');
+        kv.loop = l.loop !== false;
+        kv.muted = true;
+        /* 覆盖层（队列视频）在放时新加的图层也不要自己起播：停到覆盖层收掉再放 */
+        kv.autoplay = !holdSceneVideo;
+        if (holdSceneVideo) kv.__pausedForBusy = true;
+        kv.playsInline = true;
+        kv.preload = 'auto';
+        kv.style.display = 'none';
+        stageEl.appendChild(kv);
+        var kc = sceneKeyCanvas(l, box);
+        var keyIt = {
+          video: kv, canvas: kc, ctx: kc.getContext('2d'),
+          fit: l.fit === 'cover' ? 'cover' : 'contain', params: keyParams(l), raf: 0
+        };
+        SCENE_KEYS.push(keyIt);
+        if (res) res.push({ kind: 'keyvideo', it: keyIt });
+        requestAnimationFrame(function () { keyDraw(keyIt); });
+        el = kc;
+      } else {
+        el = document.createElement('video');
+        el.className = 'scn-media';
+        el.dataset.scnLayerId = String(l.id || '');
+        el.src = String(l.url || '');
+        el.autoplay = !holdSceneVideo;
+        if (holdSceneVideo) el.__pausedForBusy = true;
+        el.loop = l.loop !== false;
+        el.__wantMuted = l.muted !== false;
+        /* 叠加层正在播：新建/重建的这一层也必须跟着静音，别因为一次重排又冒出两路声 */
+        el.muted = busy ? true : el.__wantMuted;
+        el.playsInline = true;
+        el.preload = 'auto';
+        el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
+        /* 图层自己的音量（0~100）只是相对音量；全局再乘中控台「播放音量」（见 setVideoGain） */
+        var layerVol = (l.volume === null || l.volume === undefined) ? 100 : Number(l.volume);
+        if (!isFinite(layerVol)) layerVol = 100;
+        el.__livestreamBaseGain = Math.max(0, Math.min(100, layerVol)) / 100;
+        setVideoGain(el, videoGainOf(playVolume, el.__livestreamBaseGain));
+      }
+    } else if (l.type === 'phone') {
+      /* 手机摄像头（2026-12 方案 B）：画面是主服务转发的 MJPEG，后端已经把地址放进 l.url。
+         <img> 挂上就不再动，浏览器自己把新帧画进去；手机没连上时那条连接会挂住等第一帧，
+         所以不会出现碎图（要提示的是「等手机」，由 syncPhoneTip 负责）。 */
+      el = document.createElement('img');
+      el.className = 'scn-media scn-phone';
+      el.alt = '';
+      el.draggable = false;
+      el.src = String(l.url || '/api/phone/stream');
+      el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
+    } else if (isLiveLayer(l)) {
+      /* 摄像头 / 投屏（2026-12）：画面在设备上，图层里没有 src，流由 media-source.js 开。
+         这里 <video> 只是显示屏；出声一律走 Broadcaster（项目硬约束），所以恒静音。 */
+      el = document.createElement('video');
+      el.className = 'scn-media scn-live';
+      el.autoplay = true;
+      el.muted = true;
+      el.playsInline = true;
+      el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
+      attachLive(el, l, function (msg) {
+        /* 打不开（没授权 / 被别的程序占着 / 没有设备）：框里摆提示，别留一块永远黑着的画面 */
+        var tip = document.createElement('div');
+        tip.className = 'scn-media scn-live-tip';
+        tip.textContent = msg;
+        if (el && el.parentNode) el.parentNode.insertBefore(tip, el);
+        if (el) el.style.visibility = 'hidden';
+      });
+    } else if (l.type === 'image' && l.keyEnabled && l.url) {
+      /* 图片素材的绿幕抠图：隐藏的 <img> 只负责解码，画面画到 canvas 上抠掉底色。
+         静态图不用每帧重画；拖动素材 / 改参数会整块重建，重建时自然重画一次。 */
+      var ki = document.createElement('img');
+      ki.src = String(l.url || '');
+      ki.alt = '';
+      ki.draggable = false;
+      ki.style.display = 'none';
+      stageEl.appendChild(ki);
+      var ic = sceneKeyCanvas(l, box);
+      var imgIt = {
+        img: ki, canvas: ic, ctx: ic.getContext('2d'),
+        fit: l.fit === 'cover' ? 'cover' : 'contain', params: keyParams(l), drawn: false
+      };
+      SCENE_IMG_KEYS.push(imgIt);
+      if (res) res.push({ kind: 'keyimg', it: imgIt });
+      ki.addEventListener('load', function () { keyDrawImage(imgIt); });
+      keyDrawImage(imgIt);
+      el = ic;
+    } else if (l.type === 'slideshow' && (l.slides || []).length) {
+      /* 图像幻灯片：一个盒子（位置 / 旋转在这里）里叠两层 <img>，旧图垫底、新图叠化进来；
+         换页由 startSceneSlides 的定时器推（slideMode 手动就不自动翻） */
+      el = document.createElement('div');
+      el.className = 'scn-media scn-slides';
+      el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
+      var slideIt = startSceneSlides(l, el);
+      if (res && slideIt) res.push({ kind: 'slide', it: slideIt });
+    } else {
+      el = document.createElement('img');
+      el.className = 'scn-media';
+      el.src = String(l.url || '');
+      el.alt = '';
+      el.draggable = false;
+      el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
+    }
+    return el;
+  }
+
+  /* 收掉一个槽位画面背后的资源：抠像解码循环 / 隐藏 video|img / 幻灯片定时器。
+     不做这一步，槽位换内容后旧定时器还会往摘掉的 <img> 上换页、旧解码器还在吃 CPU。 */
+  function disposeSlotResources(res) {
+    if (!res || !res.length) return;
+    res.forEach(function (r) {
+      if (!r || !r.it) return;
+      var it = r.it;
+      if (r.kind === 'keyvideo') {
+        if (it.raf) { try { cancelAnimationFrame(it.raf); } catch (e) {} }
+        try { it.video.pause(); } catch (e) {}
+        try { if (it.video && it.video.parentNode) it.video.parentNode.removeChild(it.video); } catch (e) {}
+        var ki = SCENE_KEYS.indexOf(it);
+        if (ki >= 0) SCENE_KEYS.splice(ki, 1);
+      } else if (r.kind === 'keyimg') {
+        try { if (it.img && it.img.parentNode) it.img.parentNode.removeChild(it.img); } catch (e) {}
+        var ii = SCENE_IMG_KEYS.indexOf(it);
+        if (ii >= 0) SCENE_IMG_KEYS.splice(ii, 1);
+      } else if (r.kind === 'slide') {
+        if (it.timer) clearTimeout(it.timer);
+        if (it.animTimer) clearTimeout(it.animTimer);
+        var si = SCENE_SLIDES.indexOf(it);
+        if (si >= 0) SCENE_SLIDES.splice(si, 1);
+      }
+    });
+    res.length = 0;
+  }
+
+  /* 内容没变的槽位原地刷新（文字 / 视频属性 / 音量），不重建 DOM */
+  function refreshSlotMediaInPlace(node, l, box, holdSceneVideo) {
+    var media = node.mediaEl;
+    if (!media) return;
+    if (l.type === 'text') {
+      sceneTextStyle(media, l, box);
+    } else if (l.type === 'video' && !(l.keyEnabled && l.url)) {
+      media.loop = l.loop !== false;
+      media.__wantMuted = l.muted !== false;
+      media.muted = busy ? true : media.__wantMuted;
+      media.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
+      var layerVol = (l.volume === null || l.volume === undefined) ? 100 : Number(l.volume);
+      if (!isFinite(layerVol)) layerVol = 100;
+      media.__livestreamBaseGain = Math.max(0, Math.min(100, layerVol)) / 100;
+      setVideoGain(media, videoGainOf(playVolume, media.__livestreamBaseGain));
+      if (holdSceneVideo && !media.paused) {
+        try { media.pause(); } catch (e) {}
+        media.__pausedForBusy = true;
+      }
+    }
+  }
+
+  /* 场景同步收尾：记已出现图层、清幻灯片位置表、框 / 数字人跟随 */
+  function finishSceneSync() {
+    /* 记下这一场已经出现过的图层：下一轮重建只有「新加的」才放进场动画 */
+    seenLayerIds = {};
+    lastCanvasLayers.forEach(function (l) { if (l && l.id) seenLayerIds[l.id] = 1; });
+    /* 幻灯片的位置表只留还在的图层：删掉的素材不能在表里越积越多 */
+    var alive = {};
+    lastCanvasLayers.forEach(function (l) { if (l && l.id) alive[l.id] = 1; });
+    Object.keys(SLIDE_POS).forEach(function (id) { if (!alive[id]) delete SLIDE_POS[id]; });
+    /* 框变了（画布上摆了数字人 / 拖过它）：数字人立刻跟过去 */
+    applyView();
+    syncDh();
+  }
+
+  /* 同一场的原地更新：槽位按图层 id 对齐，位置 / 蒙版 / 滤镜原地改；只有内容（mediaKey）变了才在槽位里
+     双缓冲换画面（旧画面留到转场结束）。删掉的槽位收资源并摘掉盒子，新加的槽位建盒子并放入场动画。 */
+  function syncSceneSlots(layers, box, holdSceneVideo) {
+    var byId = {};
+    (layers || []).forEach(function (l) {
+      if (!l || !l.type || l.type === 'avatar') return;
+      byId[slotKeyOf(l)] = l;
+    });
+    Object.keys(slotNodes).forEach(function (id) {
+      if (byId[id]) return;
+      var node = slotNodes[id];
+      disposeSlotResources(node.res);
+      if (node.boxEl && node.boxEl.parentNode) node.boxEl.parentNode.removeChild(node.boxEl);
+      delete slotNodes[id];
+    });
+    (layers || []).forEach(function (l) {
+      if (!l || !l.type || l.type === 'avatar') return;
+      /* 内层画面管旋转 / 镜像（旋转算法见 applyMediaTransform） */
+      var id = slotKeyOf(l);
+      var node = slotNodes[id];
+      if (!node) {
+        var res = [];
+        var el = createLayerMedia(l, box, holdSceneVideo, res);
+        var newBox = document.createElement('div');
+        newBox.className = 'scn';
+        applyLayerBox(newBox, l, box);
+        applyLayerPresentation(el, l, box);
+        /* 入场转场只给新出现的图层放 */
+        if (TRANS_CLASS[l.transKey] && !seenLayerIds[l.id]) {
+          var anim = animateSlotIn(newBox, l.transKey, { duration: SLOT_TRANS_MS });
+          if (!anim) newBox.classList.add(TRANS_CLASS[l.transKey]);
+        }
+        newBox.appendChild(el);
+        sceneWrapEl.appendChild(newBox);
+        slotNodes[id] = { boxEl: newBox, mediaEl: el, mediaKey: mediaKey(l), res: res };
+        if (WALL_HIDDEN) {
+          var vids = newBox.querySelectorAll('video');
+          for (var vi = 0; vi < vids.length; vi++) {
+            try { vids[vi].pause(); } catch (e) {}
+            HIDDEN_PAUSED.push(vids[vi]);
+          }
+        }
+        return;
+      }
+      applyLayerBox(node.boxEl, l, box);
+      var k = mediaKey(l);
+      if (k === node.mediaKey) {
+        /* 只是排版 / 效果变了：原地更新，不重建元素 */
+        applyLayerPresentation(node.mediaEl, l, box);
+        refreshSlotMediaInPlace(node, l, box, holdSceneVideo);
+        return;
+      }
+      /* 内容换了：槽位内双缓冲换画面（老画面留着淡出，等新画面动画结束再收） */
+      var newRes = [];
+      var newEl = createLayerMedia(l, box, holdSceneVideo, newRes);
+      applyLayerPresentation(newEl, l, box);
+      var oldRes = node.res;
+      var oldEl = node.mediaEl;
+      node.mediaEl = newEl;
+      node.mediaKey = k;
+      node.res = newRes;
+      var transKey = TRANS_CLASS[l.transKey] ? l.transKey : 'fade';
+      swapSlotMedia(node.boxEl, oldEl, newEl, transKey, { duration: SLOT_TRANS_MS });
+      disposeSlotResources(oldRes);
+      if (WALL_HIDDEN) {
+        var nv = newEl && newEl.tagName === 'VIDEO' ? [newEl] : [];
+        for (var ni = 0; ni < nv.length; ni++) {
+          try { nv[ni].pause(); } catch (e) {}
+          HIDDEN_PAUSED.push(nv[ni]);
+        }
+      }
+    });
+    /* 场景 / 素材重建后，队列覆盖层对齐的「主视频框」要重新量一次 */
+    QUEUE_BASE_CACHE.at = -1e9;
+    /* 摄像头 / 投屏的流按「采集参数」缓存在 media-source 里，缓存本身是必要的（见那个文件头），
+       但没人收：素材删掉、换设备、换掉这个场景之后，旧的流还在开——摄像头灯一直亮、投屏一直编码。
+       这里按这一轮真正用到的 key 收一遍，其余一律停掉。 */
+    releaseStaleLive(lastCanvasLayers.filter(function (l) { return isLiveLayer(l); }).map(liveKeyOf));
+    finishSceneSync();
+  }
+
+  /* 整场重建（换场 / 首次 / resize / 拿不到布局模板时的全量 canvasLayers 兜底） */
+  function rebuildScene(force, holdSceneVideo, box) {
+    stopSceneKeys();
+    Object.keys(slotNodes).forEach(function (id) { disposeSlotResources(slotNodes[id].res); });
+    slotNodes = {};
+    /* 每次重建都建一个新容器：切场景时旧容器留在原地当「残影」淡出、新容器进场，
+       以前是直接清空 stageEl（= 硬切，用户报「切场景太生硬」）。
+       抠像用的隐藏 <video> 仍挂 stageEl（不进容器），由 stopSceneKeys 自己收。 */
+    var prevWrap = stageEl.querySelector('.scn-scene');
+    var wrap = document.createElement('div');
+    wrap.className = 'scn-scene';
+    /* force = 窗口尺寸变了（resize）：必须立刻重排，不放过渡也不要残影 */
+    var isSceneSwap = !!prevWrap && !force;
+    lastCanvasLayers.forEach(function (l) {
+      if (!l || !l.type) return;
+      if (l.type === 'avatar') return;   /* 数字人本身由 #dh / #dhc 负责画，这里只给它的框定位 */
+      var res = [];
+      var el = createLayerMedia(l, box, holdSceneVideo, res);
+      /* 两层：外层盒子管位置 / 大小 / 层级 / 透明度，内层画面管旋转 / 镜像 */
+      var boxEl = document.createElement('div');
+      boxEl.className = 'scn';
+      applyLayerBox(boxEl, l, box);
+      applyLayerPresentation(el, l, box);
+      /* 入场转场只给新出现的图层放（换场景算全部新）：拖动素材也会整块重建，逐次重放就成了闪烁 */
+      if (TRANS_CLASS[l.transKey] && (isSceneSwap || !seenLayerIds[l.id])) {
+        var anim = animateSlotIn(boxEl, l.transKey, { duration: SLOT_TRANS_MS });
+        if (!anim) boxEl.classList.add(TRANS_CLASS[l.transKey]);
+      }
+      boxEl.appendChild(el);
+      wrap.appendChild(boxEl);
+      slotNodes[slotKeyOf(l)] = { boxEl: boxEl, mediaEl: el, mediaKey: mediaKey(l), res: res };
+    });
+    stageEl.appendChild(wrap);
+    sceneWrapEl = wrap;
+    renderedSceneId = curSceneId;
+    /* 窗口藏着的时候重建出来的图层也不许自己出声：autoplay 会立刻开始放。
+       先按下去记进 HIDDEN_PAUSED，露出来时和别的一起从 0 秒重播。 */
+    if (WALL_HIDDEN) {
+      var quiet = wrap.querySelectorAll('video');
+      for (var qi = 0; qi < quiet.length; qi++) {
+        try { quiet[qi].pause(); } catch (e) {}
+        HIDDEN_PAUSED.push(quiet[qi]);
+      }
+    }
+    releaseStaleLive(lastCanvasLayers.filter(function (l) { return isLiveLayer(l); }).map(liveKeyOf));
+    /* 换场直接换：旧容器立刻摘掉（切场景的过渡动画 2026-12-03 已下线，见上面 curSceneId 那段）。
+       摘之前先把里面的 <video> 停掉：元素从 DOM 删掉不等于停止播放，Chromium 会继续出声，
+       用户听到的就是「切个场景 / 再显示一次窗口，声音多了一路」（2026-12 报障）。 */
+    silenceVideosIn(prevWrap);
+    if (prevWrap && prevWrap.parentNode) prevWrap.parentNode.removeChild(prevWrap);
+    /* 场景 / 素材重建后，队列覆盖层对齐的「主视频框」要重新量一次 */
+    QUEUE_BASE_CACHE.at = -1e9;
+    finishSceneSync();
   }
 
   function renderScene(layers, force) {
@@ -2259,204 +2646,12 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
     if (!force && sig === sceneSig) return;
     sceneSig = sig;
     if (!sceneEl || !stageEl) return;
-    stopSceneKeys();
-    /* 每次重建都建一个新容器：切场景时旧容器留在原地当「残影」淡出、新容器进场，
-       以前是直接清空 stageEl（= 硬切，用户报「切场景太生硬」）。
-       抠像用的隐藏 <video> 仍挂 stageEl（不进容器），由 stopSceneKeys 自己收。 */
-    var prevWrap = stageEl.querySelector('.scn-scene');
-    var wrap = document.createElement('div');
-    wrap.className = 'scn-scene';
-    /* force = 窗口尺寸变了（resize）：必须立刻重排，不放过渡也不要残影 */
-    var isSceneSwap = !!prevWrap && !force;
     var box = layoutStage();
-    var unit = box.width / 1000;
-    lastCanvasLayers.forEach(function (l) {
-      if (!l || !l.type) return;
-      if (l.type === 'avatar') return;   /* 数字人本身由 #dh / #dhc 负责画，这里只给它的框定位 */
-      var el;
-      if (l.type === 'text') {
-        el = document.createElement('div');
-        el.className = 'scn-media scn-text';
-        el.textContent = String(l.text || '');
-        el.style.color = String(l.color || '#ffffff');
-        el.style.fontSize = (unit * Number(l.fontSize || 28)) + 'px';
-        el.style.fontFamily = SCENE_FONTS[l.fontFamily] || SCENE_FONTS.noto;
-        /* 描边和主界面画布同一套：-webkit-text-stroke + paint-order: stroke fill */
-        var strokeW = Number(l.strokeWidth || 0);
-        if (strokeW > 0) {
-          el.style.webkitTextStrokeWidth = (unit * strokeW) + 'px';
-          el.style.webkitTextStrokeColor = String(l.strokeColor || '#000000');
-          el.style.paintOrder = 'stroke fill';
-        }
-      } else if (l.type === 'video') {
-        if (l.keyEnabled && l.url) {
-          /* 绿幕视频：<video> 只负责解码（藏起来），画面每帧画到 canvas 上抠掉底色 */
-          var kv = document.createElement('video');
-          kv.src = String(l.url || '');
-          kv.loop = l.loop !== false;
-          kv.muted = true;
-          /* 覆盖层（队列视频）在放时新加的图层也不要自己起播：停到覆盖层收掉再放 */
-          kv.autoplay = !holdSceneVideo;
-          if (holdSceneVideo) kv.__pausedForBusy = true;
-          kv.playsInline = true;
-          kv.preload = 'auto';
-          kv.style.display = 'none';
-          stageEl.appendChild(kv);
-          var kc = sceneKeyCanvas(l, box);
-          var keyIt = {
-            video: kv, canvas: kc, ctx: kc.getContext('2d'),
-            fit: l.fit === 'cover' ? 'cover' : 'contain', params: keyParams(l), raf: 0
-          };
-          SCENE_KEYS.push(keyIt);
-          requestAnimationFrame(function () { keyDraw(keyIt); });
-          el = kc;
-        } else {
-          el = document.createElement('video');
-          el.className = 'scn-media';
-          el.dataset.scnLayerId = String(l.id || '');
-          el.src = String(l.url || '');
-          el.autoplay = !holdSceneVideo;
-          if (holdSceneVideo) el.__pausedForBusy = true;
-          el.loop = l.loop !== false;
-          el.__wantMuted = l.muted !== false;
-          /* 叠加层正在播：新建/重建的这一层也必须跟着静音，别因为一次重排又冒出两路声 */
-          el.muted = busy ? true : el.__wantMuted;
-          el.playsInline = true;
-          el.preload = 'auto';
-          el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
-          /* 图层自己的音量（0~100）只是相对音量；全局再乘中控台「播放音量」（见 setVideoGain） */
-          var layerVol = (l.volume === null || l.volume === undefined) ? 100 : Number(l.volume);
-          if (!isFinite(layerVol)) layerVol = 100;
-          el.__livestreamBaseGain = Math.max(0, Math.min(100, layerVol)) / 100;
-          setVideoGain(el, videoGainOf(playVolume, el.__livestreamBaseGain));
-        }
-      } else if (l.type === 'phone') {
-        /* 手机摄像头（2026-12 方案 B）：画面是主服务转发的 MJPEG，后端已经把地址放进 l.url。
-           <img> 挂上就不再动，浏览器自己把新帧画进去；手机没连上时那条连接会挂住等第一帧，
-           所以不会出现碎图（要提示的是「等手机」，由 syncPhoneTip 负责）。 */
-        el = document.createElement('img');
-        el.className = 'scn-media scn-phone';
-        el.alt = '';
-        el.draggable = false;
-        el.src = String(l.url || '/api/phone/stream');
-        el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
-      } else if (isLiveLayer(l)) {
-        /* 摄像头 / 投屏（2026-12）：画面在设备上，图层里没有 src，流由 media-source.js 开。
-           这里 <video> 只是显示屏；出声一律走 Broadcaster（项目硬约束），所以恒静音。 */
-        el = document.createElement('video');
-        el.className = 'scn-media scn-live';
-        el.autoplay = true;
-        el.muted = true;
-        el.playsInline = true;
-        el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
-        attachLive(el, l, function (msg) {
-          /* 打不开（没授权 / 被别的程序占着 / 没有设备）：框里摆提示，别留一块永远黑着的画面 */
-          var tip = document.createElement('div');
-          tip.className = 'scn-media scn-live-tip';
-          tip.textContent = msg;
-          if (el && el.parentNode) el.parentNode.insertBefore(tip, el);
-          if (el) el.style.visibility = 'hidden';
-        });
-      } else if (l.type === 'image' && l.keyEnabled && l.url) {
-        /* 图片素材的绿幕抠图：隐藏的 <img> 只负责解码，画面画到 canvas 上抠掉底色。
-           静态图不用每帧重画；拖动素材 / 改参数会整块重建，重建时自然重画一次。 */
-        var ki = document.createElement('img');
-        ki.src = String(l.url || '');
-        ki.alt = '';
-        ki.draggable = false;
-        ki.style.display = 'none';
-        stageEl.appendChild(ki);
-        var ic = sceneKeyCanvas(l, box);
-        var imgIt = {
-          img: ki, canvas: ic, ctx: ic.getContext('2d'),
-          fit: l.fit === 'cover' ? 'cover' : 'contain', params: keyParams(l), drawn: false
-        };
-        SCENE_IMG_KEYS.push(imgIt);
-        ki.addEventListener('load', function () { keyDrawImage(imgIt); });
-        keyDrawImage(imgIt);
-        el = ic;
-      } else if (l.type === 'slideshow' && (l.slides || []).length) {
-        /* 图像幻灯片：一个盒子（位置 / 旋转在这里）里叠两层 <img>，旧图垫底、新图叠化进来；
-           换页由 startSceneSlides 的定时器推（slideMode 手动就不自动翻） */
-        el = document.createElement('div');
-        el.className = 'scn-media scn-slides';
-        el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
-        startSceneSlides(l, el);
-      } else {
-        el = document.createElement('img');
-        el.className = 'scn-media';
-        el.src = String(l.url || '');
-        el.alt = '';
-        el.draggable = false;
-        el.style.objectFit = l.fit === 'cover' ? 'cover' : 'contain';
-      }
-      /* 两层：外层盒子管位置 / 大小 / 层级 / 透明度，内层画面管旋转 / 镜像
-         （和主界面 .mt-layer > 画面 的结构一致，旋转算法见 applyMediaTransform） */
-      var boxEl = document.createElement('div');
-      boxEl.className = 'scn';
-      boxEl.style.left = Number(l.x || 0) + '%';
-      boxEl.style.top = Number(l.y || 0) + '%';
-      boxEl.style.width = Number(l.w || 10) + '%';
-      boxEl.style.height = Number(l.h || 10) + '%';
-      boxEl.style.opacity = String(l.opacity == null ? 1 : l.opacity);
-      boxEl.style.zIndex = String(Number(l.z || 1));
-      /* 蒙版（2026-12）：主界面「素材菜单 › 蒙版」，和预览同一份 fx-model。
-         圆形 / 椭圆要按「图层框的像素」算正圆（和 MtCanvasStage 的 layerBoxPx 同口径：短边取直径，
-         旋转 90°/270° 时宽高对调），羽化 > 0 再挂一条 -webkit-mask-image。
-         两个渲染器都只走 maskStyleOf 这一个出口——各算一套就是「和右侧不一致」的老毛病。 */
-      var mRot = scnRotation(l);
-      var mBoxW = Math.max(1, box.width * (Number(l.w) || 10) / 100);
-      var mBoxH = Math.max(1, box.height * (Number(l.h) || 10) / 100);
-      if (mRot === 90 || mRot === 270) { var mSwap = mBoxW; mBoxW = mBoxH; mBoxH = mSwap; }
-      var mFx = fxMask(l, { w: mBoxW, h: mBoxH });
-      if (mFx && mFx.clip) boxEl.style.clipPath = mFx.clip;
-      if (mFx && mFx.mask) {
-        boxEl.style.setProperty('-webkit-mask-image', mFx.mask);
-        boxEl.style.setProperty('mask-image', mFx.mask);
-      }
-      /* 素材效果（2026-12）：画质四轴 / 滤镜 / 美颜 / 美妆 —— 与预览同一份 filterCssOf。
-         注意是挂在「画面」上而不是外盒上：蒙版的 clip-path 在外盒，两套几何互不干扰。 */
-      var fxCss = fxFilter(l, {});
-      if (fxCss) el.style.filter = fxCss;
-      /* 入场转场只给新出现的图层放（换场景算全部新）：拖动素材也会整块重建，逐次重放就成了闪烁 */
-      if (TRANS_CLASS[l.transKey] && (isSceneSwap || !seenLayerIds[l.id])) {
-        boxEl.classList.add(TRANS_CLASS[l.transKey]);
-      }
-      applyMediaTransform(el, l, box);
-      boxEl.appendChild(el);
-      wrap.appendChild(boxEl);
-    });
-    stageEl.appendChild(wrap);
-    /* 场景 / 素材重建后，队列覆盖层对齐的「主视频框」要重新量一次 */
-    QUEUE_BASE_CACHE.at = -1e9;
-    /* 窗口藏着的时候重建出来的图层也不许自己出声：autoplay 会立刻开始放。
-       先按下去记进 HIDDEN_PAUSED，露出来时和别的一起从 0 秒重播。 */
-    if (WALL_HIDDEN) {
-      var quiet = wrap.querySelectorAll('video');
-      for (var qi = 0; qi < quiet.length; qi++) {
-        try { quiet[qi].pause(); } catch (e) {}
-        HIDDEN_PAUSED.push(quiet[qi]);
-      }
-    }
-    /* 摄像头 / 投屏的流按「采集参数」缓存在 media-source 里，缓存本身是必要的（见那个文件头），
-       但没人收：素材删掉、换设备、换掉这个场景之后，旧的流还在开——摄像头灯一直亮、投屏一直编码。
-       这里按这一轮真正用到的 key 收一遍，其余一律停掉。 */
-    releaseStaleLive(lastCanvasLayers.filter(function (l) { return isLiveLayer(l); }).map(liveKeyOf));
-    /* 换场直接换：旧容器立刻摘掉（切场景的过渡动画 2026-12-03 已下线，见上面 curSceneId 那段）。
-       摘之前先把里面的 <video> 停掉：元素从 DOM 删掉不等于停止播放，Chromium 会继续出声，
-       用户听到的就是「切个场景 / 再显示一次窗口，声音多了一路」（2026-12 报障）。 */
-    silenceVideosIn(prevWrap);
-    if (prevWrap && prevWrap.parentNode) prevWrap.parentNode.removeChild(prevWrap);
-    /* 记下这一场已经出现过的图层：下一轮重建只有「新加的」才放进场动画 */
-    seenLayerIds = {};
-    lastCanvasLayers.forEach(function (l) { if (l && l.id) seenLayerIds[l.id] = 1; });
-    /* 幻灯片的位置表只留还在的图层：删掉的素材不能在表里越积越多 */
-    var alive = {};
-    lastCanvasLayers.forEach(function (l) { if (l && l.id) alive[l.id] = 1; });
-    Object.keys(SLIDE_POS).forEach(function (id) { if (!alive[id]) delete SLIDE_POS[id]; });
-    /* 框变了（画布上摆了数字人 / 拖过它）：数字人立刻跟过去 */
-    applyView();
-    syncDh();
+    /* 同一场（不是强制重排）且槽位表还在：走原地槽位同步（双缓冲换画面，不重建整场） */
+    var sameScene = !force && renderedSceneId === curSceneId && sceneWrapEl
+      && sceneWrapEl.parentNode === stageEl && Object.keys(slotNodes).length > 0;
+    if (sameScene) syncSceneSlots(lastCanvasLayers, box, holdSceneVideo);
+    else rebuildScene(!!force, holdSceneVideo, box);
   }
 
   /* 窗口被拖动改变大小时舞台和字号都要跟着重算（整块重排一次）；
@@ -2523,7 +2718,8 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
   function stateSig(s) {
     var copy = {};
     for (var k in s) {
-      if (!Object.prototype.hasOwnProperty.call(s, k) || k === 'checkedAt') continue;
+      /* serverNow 每拍都在变，进签名会让每次心跳都当成新状态重排一遍 */
+      if (!Object.prototype.hasOwnProperty.call(s, k) || k === 'checkedAt' || k === 'serverNow') continue;
       copy[k] = s[k];
     }
     try { return JSON.stringify(copy); } catch (e) { return ''; }
@@ -2550,9 +2746,188 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
     }
   }
 
-  function apply(s, force) {
+  /* ── 服务端时钟锚点 + 本地 cue 时间线（2026-12 直播窗口运行时）──────────────
+     后端在 wall_playback 里给「这一条什么时候开始」（startAt 服务端毫秒）+ serverNow；
+     窗口用本地单调钟校准出偏移，到点自己精确起播。心跳 / 状态只做兜底与校验。 */
+  var PLAYBACK_PLAN = null;
+  var LAST_LAYOUT = null;
+  var LAYOUT_VERSION = '';
+  var LAYOUT_FETCH_VERSION = '';
+  var LAYOUT_FETCHING = false;
+  var PLAYBACK_FETCH_VERSION = '';
+  var PLAYBACK_FETCHING = false;
+  var CUE_TIMELINE = createCueTimeline({
+    onCue: function (cue) { firePlaybackCue(cue); }
+  });
+  function wallNow() { return CUE_TIMELINE.serverNow(); }
+  var LAST_CLOCK_ANCHOR = 0;
+  function syncServerClock(serverNow) {
+    if (serverNow == null) return;
+    var v = Number(serverNow);
+    if (!isFinite(v) || v <= 0) return;
+    /* 只接受更新的时钟锚点：同一份状态被 cue / 回放重放时，里面的 serverNow 是旧的，
+       拿旧值重设偏移会把本地时钟往回拨，cue 到点判断就乱了。 */
+    if (v <= LAST_CLOCK_ANCHOR) return;
+    LAST_CLOCK_ANCHOR = v;
+    CUE_TIMELINE.setClock(v);
+  }
+  function cueStartAtFor(seq) {
+    if (!PLAYBACK_PLAN || !Array.isArray(PLAYBACK_PLAN.cues)) return 0;
+    for (var i = 0; i < PLAYBACK_PLAN.cues.length; i++) {
+      var c = PLAYBACK_PLAN.cues[i];
+      if (c && c.kind === 'video' && Number(c.seq) === Number(seq)) return Number(c.startAt) || 0;
+    }
+    return 0;
+  }
+  function syncPlanWithState(s) {
+    if (!PLAYBACK_PLAN || !s || !s.playbackVersion) return;
+    /* 同一个版本的计划：以 state 的播放字段为准（停止 / 队列空了要立刻反映到计划里） */
+    if (String(s.playbackVersion) === String(PLAYBACK_PLAN.version || '')) {
+      PLAYBACK_PLAN.playing = !!s.playing;
+      PLAYBACK_PLAN.seq = Number(s.seq);
+      PLAYBACK_PLAN.queueNextVideo = !!s.queueNextVideo;
+      /* 状态说已经停了：计划里的 cue 到点也不能再起播（firePlaybackCue 会看 plan.playing） */
+      if (!s.playing) CUE_TIMELINE.clear();
+    }
+  }
+  /* 把一条播放计划里的 video cue 套到最近一次状态上，走同一套 apply 渲染逻辑 */
+  function cueState(cue, plan) {
+    var st = Object.assign({}, LAST_STATE || {});
+    st.playing = true;
+    st.seq = cue.seq;
+    st.url = cue.url;
+    st.loop = !!cue.loop;
+    if (cue.source) st.source = cue.source;
+    if (cue.fit) st.fit = cue.fit;
+    if (cue.frame) st.queueVideoFrame = cue.frame;
+    if (cue.trans) st.queueVideoTrans = cue.trans;
+    st.queueNextVideo = !!(plan && plan.queueNextVideo);
+    if (plan && plan.version) st.playbackVersion = plan.version;
+    return st;
+  }
+  function firePlaybackCue(cue) {
+    if (!cue || cue.kind !== 'video') return;
+    if (!PLAYBACK_PLAN || !PLAYBACK_PLAN.playing) return;
+    if (!LAST_STATE) { pollPulse(); return; }
+    var st = cueState(cue, PLAYBACK_PLAN);
+    apply(st, false, true);
+    startQueueVideoNow(st);
+  }
+  function applyPlayback(plan) {
+    if (!plan || typeof plan !== 'object') return;
+    PLAYBACK_PLAN = plan;
+    syncServerClock(plan.serverNow);
+    CUE_TIMELINE.applyPlan(plan);
+    var cues = Array.isArray(plan.cues) ? plan.cues : [];
+    var cue = null;
+    for (var i = 0; i < cues.length; i++) {
+      if (cues[i] && cues[i].kind === 'video') cue = cues[i];
+    }
+    if (plan.playing && cue) {
+      if (!LAST_STATE) { pollPulse(); return; }
+      apply(cueState(cue, plan));
+    } else if (!plan.playing && LAST_STATE && LAST_STATE.playing) {
+      var st2 = Object.assign({}, LAST_STATE);
+      st2.playing = false;
+      st2.url = '';
+      st2.queueNextVideo = !!plan.queueNextVideo;
+      st2.playbackVersion = plan.version;
+      apply(st2);
+    }
+  }
+  function fetchPlaybackPlan(version) {
+    if (PLAYBACK_FETCHING) return;
+    if (version && PLAYBACK_FETCH_VERSION === String(version)) return;
+    PLAYBACK_FETCHING = true;
+    PLAYBACK_FETCH_VERSION = String(version || '');
+    fetch('/api/video/wall/playback', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        PLAYBACK_FETCHING = false;
+        if (d && d.plan) applyPlayback(d.plan);
+      })
+      .catch(function () {
+        PLAYBACK_FETCHING = false;
+        PLAYBACK_FETCH_VERSION = '';
+      });
+  }
+  function mergeLayoutLayers(layout) {
+    var slots = {};
+    var tplSlots = layout.template && Array.isArray(layout.template.slots) ? layout.template.slots : [];
+    tplSlots.forEach(function (sl) { if (sl && sl.id != null) slots[String(sl.id)] = sl; });
+    var out = [];
+    (layout.bindings || []).forEach(function (b) {
+      if (!b || !b.layer) return;
+      var layer = Object.assign({}, b.layer);
+      var sl = slots[String(b.slot != null ? b.slot : layer.id)];
+      if (sl) {
+        ['x', 'y', 'w', 'h', 'z', 'opacity'].forEach(function (k) {
+          if (sl[k] !== undefined) layer[k] = sl[k];
+        });
+      }
+      if (layer.id === undefined) layer.id = b.slot;
+      out.push(layer);
+    });
+    return out;
+  }
+  function applyLayoutPayload(layout) {
+    if (!layout || !Array.isArray(layout.bindings)) return;
+    LAST_LAYOUT = layout;
+    LAYOUT_VERSION = String(layout.version || '');
+    LAYOUT_FETCH_VERSION = '';
+    curSceneId = String(layout.scene || '');
+    /* 模板 stage 就是画布像素尺寸：窗口按它 contain（和 wall_state.canvasFrame 同口径） */
+    if (layout.stage && Number(layout.stage.width) > 0 && Number(layout.stage.height) > 0) {
+      canvasFrame = { width: Number(layout.stage.width), height: Number(layout.stage.height) };
+      layoutStage();
+      relockViewport();
+    }
+    warmScenes(layout.warm);
+    renderScene(mergeLayoutLayers(layout));
+  }
+  function fetchLayout(version) {
+    if (LAYOUT_FETCHING) return;
+    if (version && LAYOUT_FETCH_VERSION === String(version)) return;
+    LAYOUT_FETCHING = true;
+    LAYOUT_FETCH_VERSION = String(version || '');
+    fetch('/api/video/wall/layout', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        LAYOUT_FETCHING = false;
+        if (d && d.layout) applyLayoutPayload(d.layout);
+      })
+      .catch(function () {
+        LAYOUT_FETCHING = false;
+        LAYOUT_FETCH_VERSION = '';
+      });
+  }
+  /* 队列视频起播：把「设 src / load / play」从 apply 里拆出来，供状态路径、cue 到点、隐藏后恢复共用 */
+  function startQueueVideoNow(s) {
+    if (PREVIEW || !s || !s.playing || !s.url) return;
+    var tr = String(s.queueVideoTrans || 'none').trim().toLowerCase();
+    var tk = (tr !== 'none' && TRANS_CLASS[tr]) ? tr : 'none';
+    if (s.url !== last.url || s.seq !== last.seq) {
+      last.url = s.url;
+      last.seq = s.seq;
+      /* 等新片第一帧画出来再播这场的入场转场（drawVideoKeyed 里 queueTransPending 触发） */
+      queueTransPending = tk;
+      queueTransSeq = s.seq;
+      QUEUE_PLAY_ERR = '';
+      video.src = s.url + (s.url.indexOf('?') >= 0 ? '&' : '?') + 'seq=' + s.seq;
+      video.load();
+    }
+    /* 窗口藏着的时候不许自己开工（src 可以先塞好，露出来 resumeAllAfterShow 会重放） */
+    if (video.paused && !WALL_HIDDEN) {
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
+    }
+  }
+  function apply(s, force, cueMode) {
     if (!s) return;
     LAST_STATE = s;
+    /* 服务端时钟锚点 / 播放计划与这次状态对齐 */
+    syncServerClock(s.serverNow);
+    syncPlanWithState(s);
     var sig = stateSig(s);
     if (!force && sig && sig === lastApplySig) {
       /* 状态没变也别彻底不动：队列视频可能之前因为 play() 被拦 / 窗口还藏着没起来，
@@ -2634,8 +3009,18 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
     relockViewport();
     /* 当前场景：renderScene 靠它判「是不是换场了」（分层入场动画只给新图层放） */
     curSceneId = String(s.canvasScene || '');
-    /* 画布上摆的素材：WS 收到 config_updated 立刻同步，另外每 3 秒兜底轮询一次 */
-    renderScene(s.canvasLayers || []);
+    /* 布局 / 播放计划版本：和手上的不一致就补拉（WS 的 wall_layout / wall_playback 丢了也能自愈） */
+    if (s.layoutVersion && String(s.layoutVersion) !== LAYOUT_VERSION) fetchLayout(s.layoutVersion);
+    if (s.playbackVersion && (!PLAYBACK_PLAN || String(s.playbackVersion) !== String(PLAYBACK_PLAN.version || ''))) {
+      fetchPlaybackPlan(s.playbackVersion);
+    }
+    /* 画布上摆的素材：WS 收到 config_updated 立刻同步，另外每 3 秒兜底轮询一次。
+       固定舞台模板已经从 /video/wall/layout 拿到且是最新版本时，按模板 + 绑定渲染（同一份内容，
+       渲染签名相同不会重建）；模板还没到时先用全量 canvasLayers 顶上，拿到后自然切过去。 */
+    var useLayout = LAST_LAYOUT && s.layoutVersion
+      && String(s.layoutVersion) === LAYOUT_VERSION && Array.isArray(LAST_LAYOUT.bindings);
+    if (!useLayout) renderScene(s.canvasLayers || []);
+    else if (curSceneId !== String(LAST_LAYOUT.scene || '')) applyLayoutPayload(LAST_LAYOUT);
     /* 队列视频的显示方式变了（换片 + 这条动作自己有覆盖）：renderScene 在场景没变时会提前
        返回、不调 applyView，那样 #vc 的 avatar 档位变换就不会更新。这里补一次。 */
     if (queueVideoFrame !== prevQueueFrame) applyView();
@@ -2753,23 +3138,11 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
     }
     // 窗口标题固定：直播伴侣 / OBS 的「窗口捕获」按标题认窗口，跟着视频名变会掉源
     document.title = '直播窗口';
-    if (s.url !== last.url || s.seq !== last.seq) {
-      last.url = s.url;
-      last.seq = s.seq;
-      /* 等新片第一帧画出来再播这场的入场转场（drawVideoKeyed 里 queueTransPending 触发） */
-      queueTransPending = nextTransKey;
-      queueTransSeq = s.seq;
-      QUEUE_PLAY_ERR = '';   /* 换片了：上一段的播放错误不再当作「已经报过」 */
-      video.src = s.url + (s.url.indexOf('?') >= 0 ? '&' : '?') + 'seq=' + s.seq;
-      video.load();
-    }
-    /* 窗口藏着的时候不许自己开工：心跳 / WS 每推一次状态都会走到这里，以前 hide 之后又
-       被 play 起来，声音就一直响（2026-12 用户：「隐藏窗口，视频声音一直存在」）。 */
-    if (video.paused && !WALL_HIDDEN) {
-      var p = video.play();
-      /* 自动播放被挡时不弹窗：下一次状态推送 / 用户点一下窗口会自己重试 */
-      if (p && p.catch) p.catch(function () {});
-    }
+    /* 本地 cue 时间线：播放计划里这一条还没到开始时刻时，先不塞 src / 不起播
+       （到点由 firePlaybackCue 走同一套 apply + startQueueVideoNow）；cueMode = 本次就是 cue 触发的。 */
+    var cueAt = cueStartAtFor(s.seq);
+    if (!cueMode && cueAt && (cueAt - wallNow()) > 25 && !WALL_HIDDEN) return;
+    startQueueVideoNow(s);
   }
 
   /* 非循环模式放完就收（循环模式交给 <video loop>，播报那边还会按「念完就停」收） */
@@ -2896,6 +3269,9 @@ import { clampPlayVolume, videoGainOf } from '/wall-static/play-volume.js';
       return;
     }
     if (msg.type === 'video') apply(msg.state || (msg.status && msg.status.wall));
+    /* 2026-12：布局和播放计划分成两条推送——布局变了只重排，播放计划变了只排时间线 */
+    if (msg.type === 'wall_layout' && msg.layout) applyLayoutPayload(msg.layout);
+    if (msg.type === 'wall_playback' && msg.plan) applyPlayback(msg.plan);
     /* 2026-12：后端 apply_config 改了配置就会在总线上发 config_updated，窗口以前没接这一条，
        改一个图层要等下一轮 3 秒轮询才上屏（连 700ms 保存防抖一共最多三四秒）。接下来就是即时的。 */
     if (msg.type === 'config_updated') pollPulse();

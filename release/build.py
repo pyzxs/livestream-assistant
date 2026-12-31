@@ -42,9 +42,6 @@ PHONE_PAGE = ROOT / "src" / "app" / "phone" / "page"
 # 版本号的唯一来源（项目根的 version 文件）：src/config/settings.py 的 APP_VERSION 从它读，
 # 打包后也要跟着走，所以下面用 --add-data 放到包根（冻结版从 sys._MEIPASS/version 找）。
 VERSION_FILE = ROOT / "version"
-# 直播伴侣解锁脚本（线路3/线路4）：界面里的「解锁调试端口」会调它，冻结版放进 _MEIPASS/scripts
-COMPANION_SCRIPTS = ROOT / "scripts"
-
 # 自带的 ffmpeg / ffplay（静态单文件，零 dll、零安装）：音频转码 + 音画同步播放器
 # 都需要它们。安装包必须自带，主播机器上不能要求另装 ffmpeg。
 VENDOR_FFMPEG = ROOT / "vendor" / "ffmpeg"
@@ -354,15 +351,6 @@ def build(console: bool = False, use_upx: bool = False, browsers: bool = True) -
         print("  它是版本号的唯一来源，缺了打出来的包版本号是错的。")
         print("  在项目根创建它（一行版本号）。")
         sys.exit(1)
-
-    # 直播伴侣解锁脚本：界面「解锁调试端口」按钮要调用它，缺了按钮会提示找不到脚本。
-    for patch_name in ("companion-cdp-patch.ps1", "companion-cdp-patch.bat"):
-        patch_file = COMPANION_SCRIPTS / patch_name
-        if not patch_file.is_file():
-            print(f"\n* 打包中止: 缺少直播伴侣解锁脚本 {patch_file}")
-            sys.exit(1)
-        args += ["--add-data", f"{patch_file}{os.pathsep}scripts"]
-    print("  伴侣解锁脚本: 已打包 scripts/companion-cdp-patch.ps1 和 .bat")
 
     args.append(str(ROOT / "main.py"))
     print(f"  窗口模式: {'控制台' if console else '后台（无控制台）'}")

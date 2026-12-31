@@ -215,7 +215,7 @@ HOOK_SCRIPT = r"""
 """
 
 
-# 注入脚本打在 console 上的前缀（线路1 与线路4 共用同一个标记）
+# 注入脚本打在 console 上的前缀（线路1 用这个标记）
 CONSOLE_PREFIX = "DY_MSG:"
 # 页面 Hook 送来的原始 payload 上限（JS 侧也按同样大小拦一次）
 RAW_PAYLOAD_LIMIT = 128 * 1024
@@ -224,13 +224,12 @@ RAW_PAYLOAD_LIMIT = 128 * 1024
 def parse_console_payload(
     text: str,
     source: str = "douyin_web",
-    label: str = "抖音（网页 · 线路1）",
+    label: str = "抖音 · 页面 JS Hook",
 ) -> LiveEvent | None:
     """把 console 上 DY_MSG: 后面的那段 JSON 转成 LiveEvent。
 
-    线路1（网页里注入 Hook）与线路4（在直播伴侣页面注入同一个 HOOK_SCRIPT）走的是
-    同一份字段解析：两边注入的都是下面这个 HOOK_SCRIPT，console 上拿到的 JSON 完全同构。
-    所以解析只写这一份，两个源调同一个函数——否则各抄一遍，字段迟早会漂。
+    页面里注入 Hook 注入的是下面这个 HOOK_SCRIPT，console 上拿到 JSON 后
+    走这一份字段解析，解析只写这一处。
     """
     try:
         data = json.loads(text or "")
@@ -333,10 +332,10 @@ def parse_console_payload(
 
 
 class DouyinWebSource(WebLiveSource):
-    """抖音（网页 · 线路1 JS Hook）：hook 页面内存里的消息对象；DOM 轮询仍作兜底。"""
+    """抖音 · 页面 JS Hook：hook 页面内存里的消息对象；DOM 轮询仍作兜底。"""
 
     name = "douyin_web"
-    label = "抖音（网页 · 线路1）"
+    label = "抖音 · 页面 JS Hook"
     CONF_KEY = "douyin"
     HOOK_SCRIPT = HOOK_SCRIPT
     # 页面显示「直播已结束 / 直播间不存在」时，把结论写到 error，别让界面一直显示「已连接、零弹幕」
@@ -347,7 +346,7 @@ class DouyinWebSource(WebLiveSource):
     ]
 
     def guest_cookie_hint(self) -> str:
-        """没填登录 cookie 时提醒：线路1 同样收不到礼物（抖音不给游客推）。"""
+        """没填登录 cookie 时提醒：页面 JS Hook 同样收不到礼物（抖音不给游客推）。"""
         return douyin_login.guest_gift_hint(self.cookie())
 
     def cookie_domain(self) -> str:
@@ -409,7 +408,7 @@ class DouyinWebSource(WebLiveSource):
 
     # ── 线路1：console 消息 → LiveEvent ──
     def parse_console_message(self, text: str) -> LiveEvent | None:
-        """字段解析在模块级 parse_console_payload 里：线路4（伴侣页面 Hook）复用同一份。"""
+        """字段解析在模块级 parse_console_payload 里。"""
         return parse_console_payload(text, source=self.name, label=self.label)
 
     def room_url(self) -> str:

@@ -606,6 +606,11 @@ onMounted(() => {
   pollLiveState();
   offWallCtl = onEvent((msg) => {
     if (msg && msg.type === 'video' && msg.state) readWallState(msg.state);
+    /* 2026-12 直播窗口运行时改造：布局 / 播放计划改成独立事件推送（不再每次夹带全量 state） */
+    else if (msg && msg.type === 'wall_layout' && msg.layout) readWallState({ canvasScene: msg.layout.scene });
+    else if (msg && msg.type === 'wall_playback' && msg.plan) {
+      /* 播放计划只带 playing/seq/cue：主界面只关心当前场景，这里不需要处理 */
+    }
     else if (msg && msg.type === 'scene_switch') {
       /* 关键词 / 礼物动作把画面切走了（2026-12 用户要求「除了文本，音频、视频外增加上场景类型」）：
        * 配置那份已经被 lib/store.js 跟着改过了，这里只清掉画布上的选中和撤销栈 ——

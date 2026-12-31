@@ -612,14 +612,6 @@ async def _connect_ws(ws_url: str) -> Any:
         return await connect(ws_url, max_size=MAX_WS_SIZE, open_timeout=LAUNCH_TIMEOUT)
 
 
-async def open_cdp(ws_url: str) -> "CDP":
-    """连任意 CDP websocket（Chromium / 直播伴侣这类 Electron 应用），返回已启动的客户端。"""
-    ws = await _connect_ws(ws_url)
-    client = CDP(ws)
-    await client.start()
-    return client
-
-
 def _prepare_launch(
     exe: Path,
     headless: bool,

@@ -17,7 +17,6 @@ LivestreamAssistant 是一个本地运行的直播助手：Python（FastAPI）�
 | `src/utils/` | 可复用能力：音频设备/播放、TTS 引擎、直播源适配、数字人渲染、媒体处理 |
 | `gui/` | Vue 3 + Vite 前端与 Electron 外壳 |
 | `gui/public/wall_page/` | 绿幕/直播窗口的独立静态页面（按画布数据渲染） |
-| `scripts/` | 打包辅助脚本（随包附带，如抖音 companion 解锁脚本） |
 | `vendor/` | 随包分发的第三方运行时（ffmpeg 等） |
 | `release/` | 打包构建脚本（`build.py` / `install.py` / `fetch_ffmpeg.py` / `build_lock.py`）与构建产物（`release/dist`、安装包、`release/build`） |
 

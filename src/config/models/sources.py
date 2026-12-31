@@ -35,29 +35,12 @@ class DouyinConfig(BaseModel):
     interval: float = 1.0
     # 走哪条线路（见本段开头的 LISTEN_MODES）：老配置没有这个字段，默认线路1。
     listen_mode: str = "hook"
-    # 线路3/4 的远程调试端口：线路4 必须和启动伴侣时用的端口一致；
-    # 线路3 自己拉起伴侣时会另挑一个空闲端口，用不到这个值（但会显示在状态里）。
-    companion_port: int = 19222
-    # 直播伴侣的可执行文件路径（界面「直播伴侣」那一栏里选/填的）。
-    # 空串 = 让后端自动探测（注册表卸载项 → 常见安装目录）。安装器把本体放在
-    # <安装根>\<版本号>\直播伴侣.exe，根目录只有 Launcher 时会丢启动参数，所以允许手动指定。
-    companion_path: str = ""
 
     @field_validator("listen_mode", mode="before")
     @classmethod
     def _listen_mode(cls, value: Any) -> Any:
-        """历史值 / 空值 / 手改坏的值都不许报错：归一成四种之一，默认为线路1。"""
+        """历史值 / 空值 / 手改坏的值都不许报错：归一成两种之一，默认为线路1。"""
         return normalize_listen_mode(value)
-
-    @field_validator("companion_port", mode="before")
-    @classmethod
-    def _companion_port(cls, value: Any) -> Any:
-        """端口只认 1~65535，其余（0、空串、乱填）回落到 19222。"""
-        try:
-            port = int(value)
-        except (TypeError, ValueError):
-            return 19222
-        return port if 0 < port < 65536 else 19222
 
 
 class ShipinhaoConfig(BaseModel):

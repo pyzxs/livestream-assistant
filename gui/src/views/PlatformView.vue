@@ -147,78 +147,13 @@
             </div>
             <div v-if="fieldTip" class="hint tip span2">{{ fieldTip }}</div>
           </div>
-          <!-- 线路3/线路4 用的「直播伴侣」栏：伴侣自己没有可改的设置，调试端口只能由启动参数给，
-               所以这里直接把「选 exe → 填端口 → 带端口启动」做成一行，省得主播手改快捷方式 -->
-          <div v-if="isCompanionMode" class="panel-section companion-box">
-            <div class="sec-title">直播伴侣{{ listenMode === 'companion_hook' ? ' · 页面 Hook' : ' · 调试端口' }}</div>
-            <div class="info-grid">
-              <!-- 组件一：伴侣本体在哪（线路3 必须由我们带端口拉起它；线路4 也要它来兜底启动/提示版本封锁） -->
-              <div class="field span2">
-                <span class="lbl">直播伴侣路径</span>
-                <div class="row">
-                  <input
-                    class="mono grow"
-                    spellcheck="false"
-                    placeholder="留空=自动探测；也可以点「选择」指定 直播伴侣.exe"
-                    :value="companionPath"
-                    @input="onCompanionPathInput($event.target.value)"
-                  />
-                  <button class="btn small" :disabled="companionBusy" title="在本机挑出 直播伴侣.exe（不是 Launcher）" @click="pickCompanion">
-                    选择…
-                  </button>
-                  <button class="btn small" :disabled="companionBusy" title="重新探测安装位置、版本和调试端口" @click="refreshCompanion">
-                    检测
-                  </button>
-                  <button
-                    v-if="companionBlocked"
-                    class="btn small"
-                    :disabled="companionBusy"
-                    title="请求管理员权限，一键解锁这版直播伴侣的调试端口，并带着当前端口启动它（只需做一次，伴侣升级后可能要重做）"
-                    @click="unlockCompanion"
-                  >
-                    {{ companionUnlockText }}
-                  </button>
-                </div>
-                <!-- 常驻的「点检测看结果」提示去掉，只保留真正探测出来的结论 -->
-                <div v-if="companionDetectText" class="hint tip">{{ companionDetectText }}</div>
-              </div>
-              <!-- 组件二：调试端口。启动按钮不在这里——主播要在同一处先拉起伴侣、再开始监听，
-                   所以那颗按钮挪到底下的按钮行、紧挨「开始监听」（用户：启动直播伴侣调试按钮放到这里） -->
-              <div class="field span2">
-                <span class="lbl">调试端口</span>
-                <div class="row">
-                  <!-- 端口下面那段「点启动…再点开始监听…」的说明按用户要求去掉，改挂在这里的 title 上 -->
-                  <input
-                    type="number"
-                    min="1"
-                    max="65535"
-                    class="mono companion-port"
-                    :title="companionModeTip"
-                    :value="companionPort"
-                    @input="onCompanionPortInput($event.target.value)"
-                  />
-                </div>
-              </div>
-              <div v-if="companionMsg" class="hint span2" :class="{ 'err-line': !companionOk }">{{ companionMsg }}</div>
-              <div v-if="companionBlocked" class="hint span2 err-line">{{ companionBlockedHint }}</div>
-            </div>
-          </div>
           <PlatformPushPanel v-if="platform === 'push'" />
           <!-- 报错贴在按钮上方、整行左对齐：原来挂在按钮行最右边只有半行宽，
-               伴侣那种长文案（路径 + WinError 740）会被折成窄窄一列，等于看不见 -->
+               长文案（路径 + WinError 740）会被折成窄窄一列，等于看不见 -->
           <div v-if="sourceError" class="hint err-line source-error">
             <b>采集没有连上：</b>{{ sourceError }}
           </div>
           <div class="btnrow" style="margin-top: 10px">
-            <!-- 线路3/4：伴侣要先带调试端口起来，「开始监听」才有东西可连，所以这颗排在最前；
-                 路径和端口在上一栏「直播伴侣」里填，这里只负责按当前端口拉起它 -->
-            <button
-              v-if="isCompanionMode"
-              class="btn"
-              :disabled="companionBusy"
-              :title="'用调试端口 ' + companionPort + ' 启动直播伴侣（伴侣正在运行时是单实例，要先从托盘完全退出）'"
-              @click="launchCompanion"
-            >{{ companionBusy ? '启动中…' : companionLaunchText }}</button>
             <!-- 开始 / 停止合成一个按钮：未连接时是「开始监听」，连接成功后变成「停止监听」，停止后变回来 -->
             <button
               class="btn"
@@ -363,7 +298,6 @@
  * 与旧前端 旧的 web/app.js（已移除） 的 initPlatform + captureDouyinCookie + appendEvent 一一对应。 */
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { api } from '../lib/http.js';
-import { usePlatformCompanion } from '../lib/platform-companion.js';
 import { usePlatformMessages } from '../lib/platform-messages.js';
 import { state, toast, modal, onEvent, reloadConfigQuiet, flushSave } from '../lib/store.js';
 import { GOTO_EVENT, getPath, setPath, clockOf } from '../lib/util.js';
@@ -377,7 +311,7 @@ import PlatformMockPanel from '../components/PlatformMockPanel.vue';
  * 没接真实平台时，「演示数据」能跑通采集→播报整条链路，「外部推送」由外部程序 POST /api/live/push。 */
 const PLATFORMS = [
   /* 抖音只剩一个入口：「抖音」和「抖音（网页）」两个 tab 已合并，
-   * 四条线路（页面 JS Hook / 网页 WSS / 伴侣调试端口 / 伴侣页面 Hook）在「通信方式」里选 */
+   * 两条线路（页面 JS Hook / 网页 WSS）在「通信方式」里选 */
   { key: 'douyin', label: '抖音' },
   { key: 'shipinhao', label: '视频号' },
   /* B站走官方 web 弹幕协议（免 Cookie 也能听），不给它线路选择：一条路，直接连 */
@@ -485,13 +419,12 @@ const listenBtnTitle = computed(() => {
   if (runningElsewhere.value) return '开始当前平台的采集（会先停掉正在监听的 ' + runningLabel.value + '）';
   return '连接当前平台的直播源，开始接收弹幕';
 });
-/* 抖音两个入口合并后，后端一些现成的文案还带着旧名字（「抖音（网页 · 线路1）」），
- * 界面统一折成「抖音 · 线路1」，免得看着像还有两个入口。老/新后端文案都能处理。 */
+/* 抖音两个入口合并后，老后端文案里还带着旧名字（「抖音（网页 · 线路1）」等），
+ * 界面统一折成「抖音 · 页面 JS Hook / 网页 WSS 拦截」这类叫法，免得看着像还有两个入口。
+ * 老/新后端文案都能处理。 */
 const LEGACY_TEXT = [
-  ['抖音（网页 · 线路1）', '抖音 · 线路1'],
-  ['抖音（网页 · 线路2）', '抖音 · 线路2'],
-  ['抖音（伴侣 · 线路3）', '抖音 · 线路3'],
-  ['抖音（伴侣 · 线路4）', '抖音 · 线路4'],
+  ['抖音（网页 · 线路1）', '抖音 · 页面 JS Hook'],
+  ['抖音（网页 · 线路2）', '抖音 · 网页 WSS 拦截'],
   ['抖音（网页）', '抖音'],
 ];
 function tidySourceText(raw) {
@@ -550,20 +483,16 @@ const onlineShown = computed(() => (runningElsewhere.value ? '—' : state.onlin
  * Cookie 只有后端配置里真有 cookie 字段的平台（抖音、视频号）才显示 */
 const hasLiveField = computed(() => ['mock', 'push'].indexOf(platform.value) < 0);
 /* 「通信方式」下拉对每个平台入口都只有一个配置键：sources.<平台>.listen_mode。
- * 有可选道道的是：抖音（4 条线路）、视频号（中控台 / HTTP）、B站（登录态 / 游客）、
+ * 有可选道道的是：抖音（2 条线路）、视频号（中控台 / HTTP）、B站（登录态 / 游客）、
  * 淘宝 / 美团 / 快手 / 小红书 / 京东（无头 / 可见浏览器）。其余平台只有一条路，不显示这个下拉。 */
 const MODE_PLATFORMS = ['douyin', 'shipinhao', 'bilibili', 'taobao', 'meituan', 'kuaishou', 'xiaohongshu', 'jd'];
 const hasModeField = computed(() => MODE_PLATFORMS.indexOf(platform.value) >= 0);
-/* 抖音四种方式与 douyin_companion / douyin / douyin_web 三条实现对应：
- * 线路1 = 网页里注入 JS Hook（douyin_web 的默认方式）
- * 线路2 = 旁路直播间 websocket 解 protobuf（douyin 的默认方式）
- * 线路3 = 自己拉起直播伴侣的调试端口，从 CDP 抓 websocket 帧
- * 线路4 = 连已就绪的调试端口，在伴侣页面上注入 JS Hook */
+/* 抖音两种方式与 douyin_web / douyin 两条实现对应：
+ * 网页里注入 JS Hook（douyin_web 的默认方式）
+ * 旁路直播间 websocket 解 protobuf（douyin 的默认方式） */
 const DOUYIN_MODES = [
-  { key: 'hook', label: '线路1 · 页面 JS Hook' },
-  { key: 'wss', label: '线路2 · 网页 WSS 拦截' },
-  { key: 'companion', label: '线路3 · 直播伴侣调试端口' },
-  { key: 'companion_hook', label: '线路4 · 直播伴侣页面 Hook' },
+  { key: 'hook', label: '页面 JS Hook' },
+  { key: 'wss', label: '网页 WSS 拦截' },
 ];
 /* 视频号两种方式：web 是推荐的中控台接口旁路（浏览器里旁路 live/msg），http 是备用直连（用 Cookie 请求接口，不占浏览器） */
 const SHIPINHAO_MODES = [
@@ -606,8 +535,14 @@ const currentModeLabel = computed(() => {
   const hit = currentModes.value.find((m) => m.key === listenMode.value);
   return hit ? hit.label : '';
 });
-/* 老配置里的 listen_mode 取值（web / desktop / companion_patch）统一折到四种之一 */
-const LEGACY_MODES = { web: 'hook', desktop: 'companion_hook', companion_patch: 'companion_hook' };
+/* 老配置里的 listen_mode 取值（web / desktop / companion_patch / 直播伴侣线路3、4）统一折到两种之一 */
+const LEGACY_MODES = {
+  web: 'hook',
+  desktop: 'hook',
+  companion_patch: 'hook',
+  companion: 'hook',
+  companion_hook: 'hook',
+};
 const listenMode = computed(() => {
   const modes = currentModes.value;
   const raw = String(getPath(state.cfg, 'sources.' + confKeyOf(platform.value) + '.listen_mode') || '')
@@ -657,30 +592,16 @@ const listenModeHint = computed(() => {
     return '无头浏览器采集，不弹窗口、省资源；被拦了就换成「可见浏览器」。';
   }
   if (listenMode.value === 'hook') return '在网页直播间里注入脚本直接读弹幕，需要登录 Cookie。';
-  if (listenMode.value === 'wss') return '旁路拦截直播间的 websocket 帧解 protobuf，需要登录 Cookie。';
-  if (listenMode.value === 'companion') return '自己以调试端口启动直播伴侣，抓它的 websocket 帧；不需要登录，启动前要先退出正在运行的伴侣。';
-  return '连上已开着调试端口的直播伴侣，在伴侣页面上注入脚本读弹幕；不需要登录。';
+  return '旁路拦截直播间的 websocket 帧解 protobuf，需要登录 Cookie。';
 });
-const { COMPANION_MODES, DEFAULT_COMPANION_PORT, isCompanionMode, companionPath, companionPort, companionInfo,
-  companionBusy, companionMsg, companionOk, companionBlocked, companionBlockedHint, companionUnlockText,
-  companionDetectText, companionLaunchText, companionModeTip, onCompanionPathInput, onCompanionPortInput, refreshCompanion,
-  pickCompanion, unlockCompanion, launchCompanion } = usePlatformCompanion({ platform, listenMode, state, getPath, setPath, api, toast });
-
-
-/* Cookie 只对靠浏览器读弹幕的线路有意义（线路1/线路2 都要登录态）；
- * 线路3/4 抓的是直播伴侣的调试端口，不需要 Cookie，别让主播填一个用不上的框。
- * 「自动获取Cookie」按钮跟 hasCookieField 同一个开关，否则会留下一个点了就报错的按钮。
- * 抖音/视频号读 listenMode（别的平台没有通信方式可选），别被它们的线路值挡住。 */
+/* Cookie 只对靠浏览器读弹幕的线路有意义；
+ * 「自动获取Cookie」按钮跟 hasCookieField 同一个开关，否则会留下一个点了就报错的按钮。 */
 const hasCookieField = computed(() => {
   if (!('cookie' in srcBox(platform.value))) return false;
   /* 美团直播的弹幕（pike 直连 / pullmsg）匿名就能取，不用登录也不用 Cookie，
    * 这个 tab 下不显示 Cookie 输入框和「自动获取Cookie」按钮（用户 2026-12 要求去掉）。 */
   if (platform.value === 'meituan') return false;
-  /* 抖音只有线路3/4 不吃 Cookie（抓的是直播伴侣的调试端口）；
-   * 视频号 / B站 / 网页采集平台的每种方式都要登录态（B站游客模式填了也不生效，但别把框藏掉：
-   * 从游客切回官方 WebSocket 时还得能看到原来那份 Cookie）。 */
-  if (platform.value !== 'douyin') return true;
-  return ['hook', 'wss'].indexOf(listenMode.value) >= 0;
+  return true;
 });
 
 /* 状态行文案 */
@@ -1045,11 +966,9 @@ const loginBadge = computed(() => {
   return { text: '未连接', cls: 'mute' };
 });
 /* 抖音只给登录用户推礼物消息：游客身份下聊天/点赞/进场/粉丝团都正常，礼物一条都不来。
- * 判定用后端的 has_login（/platform/cookie），前端不自己猜 cookie 里有没有 sessionid；
- * 线路3/4（直播伴侣）自带登录态，不提示。 */
+ * 判定用后端的 has_login（/platform/cookie），前端不自己猜 cookie 里有没有 sessionid。 */
 const giftGuestHint = computed(() => {
   if (platform.value !== 'douyin') return '';
-  if (COMPANION_MODES.indexOf(listenMode.value) >= 0) return '';
   const st = loginStatus.value || {};
   if (st.has_login) return '';
   return (
